@@ -1,0 +1,17 @@
+// Cloudflare Worker for the OCR lab PWA. Deployed by Cloudflare Workers Builds
+// (GitHub integration): build command `pnpm run build`, deploy command
+// `npx wrangler deploy`. See docs/indra-pwa/05-deployment.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ocr-lab",
+  "main": "edge/src/index.ts",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/packs/*"],
+  },
+  "r2_buckets": [{ "binding": "PACKS", "bucket_name": "indra-lab-packs" }],
+  "observability": { "enabled": true },
+}

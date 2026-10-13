@@ -1,0 +1,123 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import type { Pack } from '../src';
+import {
+  installPack,
+  packStatus,
+  removePack,
+  PackIntegrityError,
+  type CacheLike,
+} from '../src/browser';
+
+const a = new TextEncoder().encode('alpha-model-bytes');
+const b = new TextEncoder().encode('beta');
+const sha = (x: Uint8Array) => createHash('sha256').update(x).digest('hex');
+const pack: Pack = {
+  id: 'p@1',
+  title: 'p',
+  prefix: 'p/1',
+  upstream: 'https://up/x',
+  license: 'l',
+  optional: false,
+  files: [
+    { name: 'a.onnx', bytes: a.length, sha256: sha(a) },
+    { name: 'b.json', bytes: b.length, sha256: sha(b) },
+  ],
+};
+
+class MapCache implements CacheLike {
+  m = new Map<string, Response>();
+  async match(k: string) {
+    return this.m.get(k)?.clone();
+  }
+  async put(k: string, r: Response) {
+    this.m.set(k, r);
+  }
+  async delete(k: string) {
+    return this.m.delete(k);
+  }
+}
+
+/** A fetch that serves the given bytes in 3-byte chunks. */
+function server(files: Record<string, Uint8Array>) {
+  return vi.fn(async (url: string) => {
+    const data = files[url];
+    if (!data) return new Response('nope', { status: 404 });
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < data.length; i += 3) c.enqueue(data.slice(i, i + 3));
+        c.close();
+      },
+    });
+    return new Response(body);
+  });
+}
+
+describe('installPack', () => {
+  it('downloads, verifies, caches, and reports monotonic progress', async () => {
+    const cache = new MapCache();
+    const fetchFn = server({ '/packs/p/1/a.onnx': a, '/packs/p/1/b.json': b });
+    const seen: number[] = [];
+    await installPack(pack, { cache, fetchFn, onProgress: (p) => seen.push(p.loaded) });
+    expect(seen.at(-1)).toBe(a.length + b.length);
+    expect([...seen].sort((x, y) => x - y)).toEqual(seen);
+    const hit = await cache.match('/packs/p/1/a.onnx');
+    expect(new Uint8Array(await hit!.arrayBuffer())).toEqual(a);
+    expect((await packStatus(pack, cache)).complete).toBe(true);
+  });
+
+  it('skips files already cached with the right hash', async () => {
+    const cache = new MapCache();
+    await installPack(pack, {
+      cache,
+      fetchFn: server({ '/packs/p/1/a.onnx': a, '/packs/p/1/b.json': b }),
+    });
+    const again = server({});
+    await installPack(pack, { cache, fetchFn: again });
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it('rejects corrupted bytes and caches nothing for that file', async () => {
+    const cache = new MapCache();
+    const bad = a.slice();
+    bad[3] = 0;
+    await expect(
+      installPack(pack, {
+        cache,
+        fetchFn: server({ '/packs/p/1/a.onnx': bad, '/packs/p/1/b.json': b }),
+      }),
+    ).rejects.toBeInstanceOf(PackIntegrityError);
+    expect(await cache.match('/packs/p/1/a.onnx')).toBeUndefined();
+  });
+
+  it('rejects truncated and oversized downloads', async () => {
+    const cache = new MapCache();
+    await expect(
+      installPack(pack, { cache, fetchFn: server({ '/packs/p/1/a.onnx': a.slice(0, 5) }) }),
+    ).rejects.toBeInstanceOf(PackIntegrityError);
+    const big = new Uint8Array(a.length + 1);
+    await expect(
+      installPack(pack, { cache, fetchFn: server({ '/packs/p/1/a.onnx': big }) }),
+    ).rejects.toBeInstanceOf(PackIntegrityError);
+  });
+
+  it('stops when aborted', async () => {
+    const ctl = new AbortController();
+    ctl.abort();
+    await expect(
+      installPack(pack, { cache: new MapCache(), fetchFn: server({}), signal: ctl.signal }),
+    ).rejects.toThrow();
+  });
+
+  it('removePack keeps files shared with other packs', async () => {
+    const cache = new MapCache();
+    await installPack(pack, {
+      cache,
+      fetchFn: server({ '/packs/p/1/a.onnx': a, '/packs/p/1/b.json': b }),
+    });
+    const other: Pack = { ...pack, id: 'o@1', files: [pack.files[1]!] };
+    await removePack(pack, cache, [other]);
+    expect(await cache.match('/packs/p/1/a.onnx')).toBeUndefined();
+    expect(await cache.match('/packs/p/1/b.json')).toBeDefined();
+  });
+});

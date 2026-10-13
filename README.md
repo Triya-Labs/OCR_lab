@@ -1,2 +1,42 @@
 # OCR_lab
-Lab to test various ocr models
+
+A lab for testing small OCR models for **on-device PDF OCR in a PWA**. The PDF
+engine is PDFium (WASM), and the app is hosted on Cloudflare (Workers + R2).
+Each model gets a feasibility spike, then a browser port, then benchmarks
+against the others.
+
+## Current track: Indra OCR → offline PWA
+
+Indra OCR (Datalab, Oct 2026) is a ~1M-parameter CTC recognizer plus a line
+detector, a reading-order/layout model and an orientation model. The core set
+is 8.7 MB of ONNX (18 MB with Chinese).
+
+**Status:** S0 (research & architecture) and S1 (scaffold) are done. The PWA
+shell, offline model packs (Hugging Face → R2 pull-through → verified browser
+cache) and the Cloudflare Worker work end to end. Next is S2–S4, porting the
+Indra pipeline to TypeScript.
+
+```bash
+pnpm install
+pnpm dev        # Vite dev server
+pnpm preview    # production-like: Worker + local R2 at http://localhost:8787
+pnpm test       # unit tests;  pnpm e2e  for browser tests
+```
+
+| Doc | |
+|---|---|
+| [00 Research findings](docs/indra-pwa/00-research-findings.md) | what Indra is internally, measured WASM parity/speed, sizes, licensing, risks |
+| [01 Architecture](docs/indra-pwa/01-architecture.md) | decisions, components, workers, packs/offline, Cloudflare, UI |
+| [02 Implementation plan](docs/indra-pwa/02-implementation-plan.md) | stages S1–S10 with acceptance criteria and session prompts |
+| [03 Output formats](docs/indra-pwa/03-output-formats.md) | Datalab-style md/html/json/chunks + JSONL, txt, searchable PDF, DOCX, CSV |
+| [04 Python → TS port map](docs/indra-pwa/04-python-to-ts-port-map.md) | module inventory, OpenCV/numpy replacements, parity pitfalls |
+| [05 Deployment](docs/indra-pwa/05-deployment.md) | Cloudflare Workers Builds + R2 setup, checks, troubleshooting |
+| [Spike 00](lab/spikes/00-feasibility/) | reproducible evidence (`run.sh`) |
+
+## Licenses
+
+Lab code: see each package. Indra OCR code is Apache-2.0. **Indra model weights
+are under a modified OpenRAIL-M license** (free for research, personal use and
+organizations under $20M; not for competing with Datalab's API). Any deployment
+of this lab must carry that license's notice and use restrictions. See research
+findings §3.

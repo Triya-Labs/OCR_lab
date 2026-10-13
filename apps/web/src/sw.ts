@@ -1,0 +1,50 @@
+/// <reference lib="webworker" />
+// Service worker: precached app shell + read-only access to verified packs.
+import {
+  cleanupOutdatedCaches,
+  createHandlerBoundToURL,
+  precacheAndRoute,
+} from 'workbox-precaching';
+import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { PACKS_CACHE } from '@ocr-lab/packs/browser';
+
+declare const self: ServiceWorkerGlobalScope & {
+  __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
+};
+
+precacheAndRoute(self.__WB_MANIFEST);
+cleanupOutdatedCaches();
+registerRoute(
+  new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/packs\//] }),
+);
+
+const sameOrigin = (url: URL) => url.origin === self.location.origin;
+
+// The manifest: network first so new pack versions are seen, the cached copy offline.
+registerRoute(
+  ({ url }) => sameOrigin(url) && url.pathname === '/packs/manifest.json',
+  async ({ request }) => {
+    const cache = await caches.open(PACKS_CACHE);
+    try {
+      const res = await fetch(request, { cache: 'no-store' });
+      if (res.ok) await cache.put('/packs/manifest.json', res.clone());
+      return res;
+    } catch {
+      return (await cache.match('/packs/manifest.json')) ?? Response.error();
+    }
+  },
+);
+
+// Pack files: cache first. Only the installer writes them (after sha256 checks).
+registerRoute(
+  ({ url, request }) =>
+    sameOrigin(url) && url.pathname.startsWith('/packs/') && request.method === 'GET',
+  async ({ request, url }) => {
+    const hit = await (await caches.open(PACKS_CACHE)).match(url.pathname);
+    return hit ?? fetch(request);
+  },
+);
+
+self.addEventListener('message', (e) => {
+  if ((e.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting();
+});
