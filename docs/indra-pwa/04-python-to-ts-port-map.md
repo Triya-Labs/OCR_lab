@@ -52,7 +52,7 @@ below.
 |---|---|
 | `PdfDocument(path, password)` | `FPDF_LoadMemDocument` (+ `FPDF_GetLastError` → password vs corrupt) |
 | `len(doc)`, `doc[i]`, `page.get_size()` | `FPDF_GetPageCount`, `FPDF_LoadPage`, `FPDF_GetPageWidthF/HeightF` |
-| `page.render(scale, grayscale=True)` | `FPDFBitmap_CreateEx(w,h,FPDFBitmap_Gray)`, `FillRect(white)`, `FPDF_RenderPageBitmap(flags = FPDF_ANNOT \| FPDF_GRAYSCALE)`, `FPDF_FFLDraw` with a form handle (pypdfium2 `may_draw_forms`). Size = `round(W*scale)` with pypdfium2's rounding rules (verify on odd sizes) |
+| `page.render(scale, grayscale=True)` | `FPDFBitmap_CreateEx(w,h,FPDFBitmap_Gray)`, `FillRect(white)`, `FPDF_RenderPageBitmap(flags = FPDF_ANNOT \| FPDF_GRAYSCALE)`. **No form environment / `FPDF_FFLDraw`**: Indra never calls `init_forms`, so widgets are not drawn. Size = `ceil(W*scale)` × `ceil(H*scale)` (pypdfium2), with W, H from `FPDF_GetPageWidthF/HeightF` (already rotation-aware) |
 | `page.get_textpage()`, `count_chars`, raw `FPDFText_GetUnicode/GetCharAngle/GetCharBox` | same |
 | `_device_affine` via `FPDF_PageToDevice` | same (int out-params: allocate 2×4 bytes) |
 | `page.get_objects(max_depth=4)` | `FPDFPage_CountObjects/GetObject`, recurse into `FPDF_PAGEOBJ_FORM` via `FPDFFormObj_CountObjects/GetObject`, depth ≤ 4 |
@@ -79,6 +79,20 @@ forms and an encrypted PDF.
    `note`, and markdown.
 8. `math` → math fixtures (Stage 9).
 
-The golden fixtures come from `tools/reference/make_golden.py`, which
-monkeypatches each stage (as `lab/spikes/00-feasibility/dump_inputs.py` already
-does for the model calls) and writes `.npy` + JSON per stage per page.
+The golden fixtures come from `tools/reference/make_golden.py`, which wraps each
+stage and ONNX session and writes JSON + `.npy.gz` per stage per page. The format
+is in `tools/reference/README.md`.
+
+## 5. Upstream behaviours to port as is (found in S2)
+
+Parity first: these are reproduced, not fixed. Fixes can come later as opt-in
+lab options, measured against the golden data.
+
+1. **Character angle sign** (`textlayer.extract_runs`): PDFium's char angle is
+   clockwise, and the upright test reads it as counter-clockwise. Pages with
+   `/Rotate 90/270` and content drawn to read upright are OCR'd instead of read
+   from the text layer.
+2. **`table_heads` is off** in `indra_ocr.load()`, so the table re-split and
+   second order pass never run. Port them behind a flag that defaults to off.
+3. **No PDFium form environment**: AcroForm widgets are not drawn.
+4. **Bitmap size uses `ceil`** (pypdfium2), not `round`.

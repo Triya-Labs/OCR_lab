@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-skew",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "5717f401ea873d8aa255e637311b6a5e2877fcc58a5a501bad26d98c0ba782ad",
+ "pages": 1
+}

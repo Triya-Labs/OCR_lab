@@ -11,10 +11,11 @@ Indra OCR (Datalab, Oct 2026) is a ~1M-parameter CTC recognizer plus a line
 detector, a reading-order/layout model and an orientation model. The core set
 is 8.7 MB of ONNX (18 MB with Chinese).
 
-**Status:** S0 (research & architecture) and S1 (scaffold) are done. The PWA
-shell, offline model packs (Hugging Face → R2 pull-through → verified browser
-cache) and the Cloudflare Worker work end to end. Next is S2–S4, porting the
-Indra pipeline to TypeScript.
+**Status:** S0 (research & architecture), S1 (scaffold) and S2 (reference
+oracle) are done. The PWA shell, offline model packs (Hugging Face → R2
+pull-through → verified browser cache) and the Cloudflare Worker work end to end.
+22 synthetic fixture PDFs come with per-stage golden data from the Python
+package. Next is S3–S4: PDFium/ORT in the browser, then the TypeScript port.
 
 ```bash
 pnpm install
@@ -32,6 +33,7 @@ pnpm test       # unit tests;  pnpm e2e  for browser tests
 | [04 Python → TS port map](docs/indra-pwa/04-python-to-ts-port-map.md) | module inventory, OpenCV/numpy replacements, parity pitfalls |
 | [05 Deployment](docs/indra-pwa/05-deployment.md) | Cloudflare Workers Builds + R2 setup, checks, troubleshooting |
 | [Spike 00](lab/spikes/00-feasibility/) | reproducible evidence (`run.sh`) |
+| [Fixtures](tools/fixtures/) · [Reference oracle](tools/reference/) | test PDFs, golden data from the pinned Python package, parity scorer |
 
 ## Licenses
 

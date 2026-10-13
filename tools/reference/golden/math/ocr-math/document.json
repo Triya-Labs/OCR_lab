@@ -1,0 +1,12 @@
+{
+ "fixture": "math",
+ "config": "ocr-math",
+ "options": {
+  "models": "math",
+  "mode": "ocr",
+  "math": true
+ },
+ "password": null,
+ "pdf_sha256": "f439265ef3cb0a65f607fd49955218e87686ec5f7d603359b9c6dd8cf268831f",
+ "pages": 1
+}

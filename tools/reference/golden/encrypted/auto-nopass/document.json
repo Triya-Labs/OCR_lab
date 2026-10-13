@@ -1,0 +1,16 @@
+{
+ "fixture": "encrypted",
+ "config": "auto-nopass",
+ "options": {
+  "models": "core",
+  "mode": "auto",
+  "no_password": true
+ },
+ "password": null,
+ "pdf_sha256": "2429db1bde84496cd5f0530df06bde5186747283ca8d22d2d9a35ce13bf129ce",
+ "error": {
+  "type": "InputError",
+  "message": "pdf/encrypted.pdf: password-protected PDF (pass password=, or --password)"
+ },
+ "pages": 0
+}

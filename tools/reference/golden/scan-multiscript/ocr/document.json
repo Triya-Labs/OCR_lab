@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-multiscript",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "70f81a5bae5e586ee36b51be86653a93648ac45db51c419bc20ceb5bacef2b2e",
+ "pages": 1
+}

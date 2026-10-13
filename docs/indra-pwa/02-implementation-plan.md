@@ -10,7 +10,7 @@ Overview:
 ```
 S0 Research & architecture ✅ (this)
 S1 Scaffold: monorepo, PWA shell, Cloudflare Worker, packs, CI ✅ ───┐
-S2 Reference oracle + fixtures (Python golden data) ──────────────────┤ (S1 ∥ S2)
+S2 Reference oracle + fixtures (Python golden data) ✅ ───────────────┤
 S3 Platform: pdfium wrapper, ORT runtime, packs + R2, imgops ────────┤
 S4 Port: OCR path (det → rec → order → layout → markdown) ◄─ biggest │
 S5 Port: text-layer path + auto/ocr/text modes ───────────────────────┤
@@ -61,34 +61,35 @@ The critical path is S1 → S3 → S4 → S5 → S6 → S7. That gives a
 
 **Deferred**: `share_target` (needs a SW POST handler, so it moves to S7).
 
-## S2: Reference oracle + golden fixtures
+## S2: Reference oracle + golden fixtures ✅ (done)
 
-**Deliverables**
-- `tools/reference/` (Python, pinned `indra-ocr==0.3.1`, models `v3.1`):
-  - `make_golden.py`: for each fixture page, writes per-stage dumps (render
-    gray hash and size, text-layer verdict and runs, det input/output, boxes,
-    crops (hashes + a few full), rec outputs, split lines, order-model I/O,
-    blocks, markdown, final JSONL), for `mode=auto` and `mode=ocr`.
-  - `compare.py`: scorer used by both CI and the lab (char agreement, box IoU,
-    label agreement, markdown similarity).
-- `tools/fixtures/make_fixtures.py`: generates **synthetic, license-free PDFs**
-  (reportlab/pypdfium2): single column, two column, headings and lists, a ruled
-  table, a borderless table, footnotes and page header/footer, a rotated page
-  (`/Rotate 90`), a 180°-scanned page (rasterized), a 3° skewed scan, tiny text
-  (adaptive det), a Chinese page, Cyrillic/Greek/Devanagari lines, an Arabic
-  digital page (RTL text layer), an OCR-layer PDF (invisible text), a broken font
-  map, an AcroForm, an encrypted PDF, an empty page, and a huge page.
-- Fixtures + golden data committed under `tools/fixtures/` (keep < 20 MB; large
-  dumps as hashes).
+**Delivered**
+- `tools/fixtures/make_fixtures.py`: **22 synthetic, license-free PDFs** (28
+  pages), byte-for-byte deterministic. Digital article, two-column, tables
+  (ruled, borderless, colspan), `/Rotate` and landscape pages, crop box,
+  multi-script text layer (incl. RTL and CJK), scans (upright, 180°, 90°, 2.5°
+  skew, tiny text, five OCR scripts, Chinese), OCR layer, broken font map,
+  hybrid image text, blank page, encrypted, AcroForm, a page over
+  `MAX_PAGE_PIXELS`, math, and a mixed multi-page file. The coverage table is in
+  `tools/fixtures/README.md`.
+- `tools/reference/` (pinned toolchain): `fetch_models.py` (reads the app's own
+  `packs.json`, which is now the shared manifest, and checks sha256),
+  `make_golden.py` (records every stage + ONNX call per page; 68
+  fixture/config runs, 84 pages, ~15 MB), `coverage.py`, `compare.py` (parity
+  gates).
+- CI workflow `golden.yml`: when `tools/**` changes, it regenerates on a
+  GitHub runner and scores against the committed golden data.
 
-**Acceptance**: `make golden` is reproducible (same hashes twice) and the
-fixtures cover every branch in `document.py`/`pipeline.py` (listed in a
-coverage table in the README).
+**Verified**
+- Golden data reproduces **byte for byte** on the same machine
+  (`make_golden.py --check`, 1,442 files).
+- Every required pipeline branch is hit (`coverage.py --assert`, 21/21).
+- The scorer passes golden against itself, fails a degraded copy, and tells
+  reading-order changes apart from content changes.
 
-**Session prompt**
-> Read `docs/indra-pwa/*`. Do Stage S2: build `tools/fixtures/make_fixtures.py` (synthetic PDFs covering every branch listed), `tools/reference/make_golden.py` (per-stage golden dumps from the pinned Python indra-ocr 0.3.1 + models v3.1, extending the monkeypatch approach in `lab/spikes/00-feasibility/dump_inputs.py`), and `tools/reference/compare.py`. Commit fixtures and golden data and push.
-
----
+**Found** (documented in the port map §5 and `tools/reference/README.md`): the
+char-angle sign quirk on `/Rotate 90` pages, `table_heads` being off by default,
+forms not drawn, and the `ceil` bitmap size.
 
 ## S3: Platform layer (pdfium, ORT, packs, imgops)
 
@@ -115,7 +116,7 @@ coverage table in the README).
 - imgops: resize bit-exact on uint8, CC labels identical, warpAffine max diff ≤ 1.
 
 **Session prompt**
-> Read `docs/indra-pwa/*` and `CLAUDE.md`. Do Stage S3: implement `packages/pdfium`, `packages/ort`, the runtime packs in `packages/packs`, and `packages/indra-ts/src/imgops.ts` with the tests and acceptance criteria listed. Use golden data from `tools/fixtures`, and test packs against `wrangler dev` local R2.
+> Read `docs/indra-pwa/*`, `CLAUDE.md` and `tools/reference/README.md`. Do Stage S3: implement `packages/pdfium`, `packages/ort`, the runtime packs in `packages/packs`, and `packages/indra-ts/src/imgops.ts` with the tests and acceptance criteria listed. Use golden data from `tools/fixtures`, and test packs against `wrangler dev` local R2.
 
 ---
 

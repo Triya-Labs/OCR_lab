@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-article",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "e0f3d1e37577ae20b30859d46ad8f6ba1252d1b8bfd08525e9469ad8b383848f",
+ "pages": 1
+}

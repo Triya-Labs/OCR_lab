@@ -1,0 +1,11 @@
+{
+ "fixture": "huge-page",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "1bb152f6f9b9739e7a05bb94e50f151fab014c7ad9b15103a42cf4a68f9118f2",
+ "pages": 1
+}
