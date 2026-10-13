@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-two-column",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "ab96a1458b76d18f8ab8575137ea1a6b3c4b93ef4d44e0d3d7dd8e212fb9a88b",
+ "pages": 2
+}

@@ -14,6 +14,10 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
+- `tools/fixtures`: synthetic test PDFs (committed; deterministic generator).
+- `tools/reference`: the pinned Python indra-ocr oracle. `golden/` holds per-stage
+  records the TS port is tested against; `compare.py` holds the parity gates.
+  Read its README before porting anything.
 - `lab/spikes`: research evidence. Throwaway scripts, not product code.
 
 ## Commands
@@ -22,6 +26,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `pnpm typecheck`, `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
   wrangler dev; `E2E_NETWORK=1` also tests pulling models from Hugging Face)
 - `pnpm format` before committing (CI runs `format:check`)
+- Reference oracle (Python): see `tools/reference/README.md` (`make_golden.py`,
+  `--check`, `coverage.py --assert`, `compare.py`)
 
 ## Rules
 - Pin exact dependency versions. Model files are pinned by HF commit + sha256 in

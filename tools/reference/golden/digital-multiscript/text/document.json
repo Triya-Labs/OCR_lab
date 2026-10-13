@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-multiscript",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "1eb0a428503b6c7099ae30cfafec08bb01492add58d01f170fb0c79036a0610c",
+ "pages": 1
+}

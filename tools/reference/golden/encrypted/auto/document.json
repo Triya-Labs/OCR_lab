@@ -1,0 +1,11 @@
+{
+ "fixture": "encrypted",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": "lab-password",
+ "pdf_sha256": "2429db1bde84496cd5f0530df06bde5186747283ca8d22d2d9a35ce13bf129ce",
+ "pages": 1
+}

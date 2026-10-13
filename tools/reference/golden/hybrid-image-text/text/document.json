@@ -1,0 +1,11 @@
+{
+ "fixture": "hybrid-image-text",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "5d97a02d33f09249fdeb194d5b8a3c48005cc0d2323318074b59c1de51ee4f20",
+ "pages": 1
+}

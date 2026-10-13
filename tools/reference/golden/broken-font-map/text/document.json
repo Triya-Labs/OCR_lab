@@ -1,0 +1,11 @@
+{
+ "fixture": "broken-font-map",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "131eb48165f061c375284e4ecb86784a066c6b0729bd29e2a4ae3550c0c04054",
+ "pages": 1
+}

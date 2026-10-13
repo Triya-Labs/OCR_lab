@@ -150,9 +150,11 @@ Every pdfium function Indra's text-layer code calls is exported:
 `FPDFText_SetText`, `FPDFTextObj_SetTextRenderMode`, `FPDFPage_GenerateContent`,
 `FPDF_SaveAsCopy`).
 
-Parity caveat: `pypdfium2` draws AcroForm fields by default (`may_draw_forms`).
-To match it on forms PDFs, the TS wrapper must init the form-fill environment
-and call `FPDF_FFLDraw`.
+Parity notes (confirmed in S2): Indra never initializes PDFium's form
+environment, so AcroForm widgets are **not** drawn. Match that by rendering with
+`FPDF_ANNOT | FPDF_GRAYSCALE` only, with no `FPDF_FFLDraw`. pypdfium2 sizes the
+bitmap as `ceil(width_pt × scale)`. The render match also holds against PDFium
+153.0.7999 (pypdfium2 5.13.0, the version pinned for the golden data).
 
 ### 2.5 Download sizes (gzip; brotli is ~10–15% smaller)
 

@@ -1,0 +1,3 @@
+# Generated test data: keep it out of diffs and language stats.
+tools/reference/golden/** linguist-generated=true -diff
+tools/fixtures/pdf/*.pdf binary

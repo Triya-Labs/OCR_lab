@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-article",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "7ac32606ca182117b4da090dc523f00fc59705b5c0b9af24c6b18879efc44b7f",
+ "pages": 1
+}

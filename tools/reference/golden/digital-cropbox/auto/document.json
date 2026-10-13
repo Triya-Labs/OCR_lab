@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-cropbox",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "f3f2b4c0aa3efce48f6c3cbfb763027090f803c1a6712c092bfa2cb01602f257",
+ "pages": 1
+}

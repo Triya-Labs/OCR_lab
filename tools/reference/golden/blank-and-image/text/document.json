@@ -1,0 +1,11 @@
+{
+ "fixture": "blank-and-image",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "b362cc48966d985dd9a94669083ea0bf12e35adb616be336e55b68bce992c791",
+ "pages": 2
+}

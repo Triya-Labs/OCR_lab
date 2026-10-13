@@ -1,0 +1,11 @@
+{
+ "fixture": "ocr-layer",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "af073f4fb969c29de4de0a29bebc7f8eb7de322aad247d162e2b1c3ccab351c5",
+ "pages": 1
+}

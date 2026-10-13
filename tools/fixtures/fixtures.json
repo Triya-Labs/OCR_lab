@@ -1,0 +1,399 @@
+{
+  "generator": "tools/fixtures/make_fixtures.py",
+  "fonts": {
+    "Sans": {
+      "file": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+    },
+    "Sans-Bold": {
+      "file": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+      "sha256": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895"
+    },
+    "Serif": {
+      "file": "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+      "sha256": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab"
+    },
+    "Serif-Bold": {
+      "file": "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+      "sha256": "847b33e13925f19ff87e4d934d6b3cf7cac35ce16424f6f670e40c2f377cf2df"
+    },
+    "FreeSerif": {
+      "file": "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+      "sha256": "c57bf5de095af4e070c2acb5bce634316409ed4203b5098f4fdadb691dc7b3d2"
+    },
+    "FreeSans": {
+      "file": "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+      "sha256": "350badd6ab6a58e7fd7a0ea2ae0c10174941a08e1cd06b3c6010e10b3d5ae319"
+    },
+    "CJK": {
+      "file": "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+      "sha256": "79c18ebe7b811951e8311bad7103ebeae8c337ed9988ea69e8a78a66cfe029b9"
+    }
+  },
+  "fixtures": [
+    {
+      "name": "digital-article",
+      "covers": [
+        "text layer trusted",
+        "headings",
+        "paragraphs",
+        "hyphen join",
+        "bullet + numbered lists",
+        "page header/footer (furniture)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text",
+        "auto-furniture"
+      ],
+      "file": "pdf/digital-article.pdf",
+      "pages": 1,
+      "bytes": 86864,
+      "sha256": "7ac32606ca182117b4da090dc523f00fc59705b5c0b9af24c6b18879efc44b7f"
+    },
+    {
+      "name": "digital-two-column",
+      "covers": [
+        "two columns",
+        "multi-page",
+        "pdf content order",
+        "footnote",
+        "caption"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text",
+        "auto-furniture"
+      ],
+      "file": "pdf/digital-two-column.pdf",
+      "pages": 2,
+      "bytes": 67660,
+      "sha256": "ab96a1458b76d18f8ab8575137ea1a6b3c4b93ef4d44e0d3d7dd8e212fb9a88b"
+    },
+    {
+      "name": "digital-tables",
+      "covers": [
+        "ruled table",
+        "borderless table",
+        "colspan header",
+        "table captions",
+        "table cells split at wide gaps (CELL_GAP)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/digital-tables.pdf",
+      "pages": 1,
+      "bytes": 65976,
+      "sha256": "3952421be77000f69508b9f1d6018cd75d936e57feebbc1ebb562445d3a28d48"
+    },
+    {
+      "name": "digital-rotated",
+      "covers": [
+        "/Rotate 90 with compensating content (device affine)",
+        "landscape page",
+        "sideways text: chars not upright, OCR'd, orientation not confident (no lines)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/digital-rotated.pdf",
+      "pages": 3,
+      "bytes": 45650,
+      "sha256": "a7bcf9ac4710df38c27abe14f764b8c2d354cf934e4095696c1f49dd8bcfa00d"
+    },
+    {
+      "name": "digital-cropbox",
+      "covers": [
+        "crop box (text outside it is dropped)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/digital-cropbox.pdf",
+      "pages": 1,
+      "bytes": 44060,
+      "sha256": "f3f2b4c0aa3efce48f6c3cbfb763027090f803c1a6712c092bfa2cb01602f257"
+    },
+    {
+      "name": "digital-multiscript",
+      "covers": [
+        "text layer in many scripts",
+        "right-to-left run order",
+        "readable() / unreadable layer kept",
+        "CJK line joins"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text",
+        "auto-cjk"
+      ],
+      "file": "pdf/digital-multiscript.pdf",
+      "pages": 1,
+      "bytes": 84752,
+      "sha256": "1eb0a428503b6c7099ae30cfafec08bb01492add58d01f170fb0c79036a0610c"
+    },
+    {
+      "name": "scan-article",
+      "covers": [
+        "no text layer",
+        "OCR path",
+        "orientation (upright)",
+        "deskew (none)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/scan-article.pdf",
+      "pages": 1,
+      "bytes": 166469,
+      "sha256": "e0f3d1e37577ae20b30859d46ad8f6ba1252d1b8bfd08525e9469ad8b383848f"
+    },
+    {
+      "name": "scan-rot180",
+      "covers": [
+        "orient.onnx turns 180",
+        "boxes in upright page"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/scan-rot180.pdf",
+      "pages": 1,
+      "bytes": 167703,
+      "sha256": "119d421eb63b077c64f82ee258f82112bc1973f8ba95fde1cd137b8ea77fc6aa"
+    },
+    {
+      "name": "scan-rot90",
+      "covers": [
+        "orient.onnx quarter turn",
+        "landscape raster"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/scan-rot90.pdf",
+      "pages": 1,
+      "bytes": 95274,
+      "sha256": "651ea20648c315060ff536c66ee7880aa670bb708d878892ab8e77016e02f88e"
+    },
+    {
+      "name": "scan-skew",
+      "covers": [
+        "deskew (about 2.5 degrees)",
+        "unrotate_box"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/scan-skew.pdf",
+      "pages": 1,
+      "bytes": 359767,
+      "sha256": "5717f401ea873d8aa255e637311b6a5e2877fcc58a5a501bad26d98c0ba782ad"
+    },
+    {
+      "name": "scan-tiny-text",
+      "covers": [
+        "adaptive second detection pass (tiny text)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/scan-tiny-text.pdf",
+      "pages": 1,
+      "bytes": 213242,
+      "sha256": "42a81b994ed9dcb4591ae62e52132303e99042fa4b233730c63014fc260870a3"
+    },
+    {
+      "name": "scan-multiscript",
+      "covers": [
+        "recognizer scripts: Latin, Cyrillic, Greek, Devanagari, Bengali"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/scan-multiscript.pdf",
+      "pages": 1,
+      "bytes": 46137,
+      "sha256": "70f81a5bae5e586ee36b51be86653a93648ac45db51c419bc20ceb5bacef2b2e"
+    },
+    {
+      "name": "scan-chinese",
+      "covers": [
+        "script.onnx routing",
+        "rec_cjk.onnx",
+        "CJK joins without spaces"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-cjk",
+        "ocr-cjk"
+      ],
+      "file": "pdf/scan-chinese.pdf",
+      "pages": 1,
+      "bytes": 94446,
+      "sha256": "aaf07d1dbab7af1c165178a67d123326092e07a9590b541544828d852d552f34"
+    },
+    {
+      "name": "ocr-layer",
+      "covers": [
+        "invisible text (OCR layer) is not trusted"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/ocr-layer.pdf",
+      "pages": 1,
+      "bytes": 188602,
+      "sha256": "af073f4fb969c29de4de0a29bebc7f8eb7de322aad247d162e2b1c3ccab351c5"
+    },
+    {
+      "name": "broken-font-map",
+      "covers": [
+        "broken font map (private-use codes)",
+        "OCR with turn=False when glyphs run upright"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/broken-font-map.pdf",
+      "pages": 1,
+      "bytes": 187694,
+      "sha256": "131eb48165f061c375284e4ecb86784a066c6b0729bd29e2a4ae3550c0c04054"
+    },
+    {
+      "name": "hybrid-image-text",
+      "covers": [
+        "text layer + OCR of text inside an image (source=hybrid)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/hybrid-image-text.pdf",
+      "pages": 1,
+      "bytes": 51286,
+      "sha256": "5d97a02d33f09249fdeb194d5b8a3c48005cc0d2323318074b59c1de51ee4f20"
+    },
+    {
+      "name": "blank-and-image",
+      "covers": [
+        "blank page",
+        "page with an image and no text"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/blank-and-image.pdf",
+      "pages": 2,
+      "bytes": 42833,
+      "sha256": "b362cc48966d985dd9a94669083ea0bf12e35adb616be336e55b68bce992c791"
+    },
+    {
+      "name": "encrypted",
+      "covers": [
+        "password-protected PDF (InputError without the password)"
+      ],
+      "configs": [
+        "auto",
+        "auto-nopass"
+      ],
+      "password": "lab-password",
+      "file": "pdf/encrypted.pdf",
+      "pages": 1,
+      "bytes": 87380,
+      "sha256": "2429db1bde84496cd5f0530df06bde5186747283ca8d22d2d9a35ce13bf129ce"
+    },
+    {
+      "name": "form",
+      "covers": [
+        "AcroForm: without a form environment PDFium draws no widgets, so field values are not read (pypdfium2 without init_forms)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/form.pdf",
+      "pages": 1,
+      "bytes": 50442,
+      "sha256": "c15ca2009174a5deeb922cf2f70db95eabf14e4d46a589fed78289c896cc880e"
+    },
+    {
+      "name": "huge-page",
+      "covers": [
+        "page above MAX_PAGE_PIXELS renders at a lower dpi"
+      ],
+      "configs": [
+        "auto",
+        "ocr"
+      ],
+      "file": "pdf/huge-page.pdf",
+      "pages": 1,
+      "bytes": 43365,
+      "sha256": "1bb152f6f9b9739e7a05bb94e50f151fab014c7ad9b15103a42cf4a68f9118f2"
+    },
+    {
+      "name": "math",
+      "covers": [
+        "math lines (math pack)",
+        "inline LaTeX",
+        "display equations"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-math",
+        "ocr-math"
+      ],
+      "file": "pdf/math.pdf",
+      "pages": 1,
+      "bytes": 44757,
+      "sha256": "f439265ef3cb0a65f607fd49955218e87686ec5f7d603359b9c6dd8cf268831f"
+    },
+    {
+      "name": "multipage-mixed",
+      "covers": [
+        "mixed sources across pages (text, ocr, text)",
+        "page order"
+      ],
+      "configs": [
+        "auto",
+        "ocr"
+      ],
+      "file": "pdf/multipage-mixed.pdf",
+      "pages": 3,
+      "bytes": 271831,
+      "sha256": "62497bf14b11b31ef6c6198d9dd643242d957134ce481e191ad9419f57b0a6a6"
+    }
+  ]
+}

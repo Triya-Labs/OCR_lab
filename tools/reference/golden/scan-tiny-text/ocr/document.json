@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-tiny-text",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "42a81b994ed9dcb4591ae62e52132303e99042fa4b233730c63014fc260870a3",
+ "pages": 1
+}

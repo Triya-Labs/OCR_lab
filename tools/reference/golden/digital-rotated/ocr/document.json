@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-rotated",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "a7bcf9ac4710df38c27abe14f764b8c2d354cf934e4095696c1f49dd8bcfa00d",
+ "pages": 3
+}

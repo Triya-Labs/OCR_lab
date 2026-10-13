@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-tables",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "3952421be77000f69508b9f1d6018cd75d936e57feebbc1ebb562445d3a28d48",
+ "pages": 1
+}
