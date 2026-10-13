@@ -422,6 +422,23 @@ def generate(dest: Path, only: list[str] | None, save_renders: bool) -> None:
                 shutil.rmtree(out)
             print(f"{fx['name']:24s} {cfg}", flush=True)
             run_one(fx, cfg, out, dirs, save_renders)
+    # Raw PDFium facts for the TS wrapper, including every render scale the steps used.
+    from pdfium_dump import dump as dump_pdfium
+
+    for fx in meta["fixtures"]:
+        if only and fx["name"] not in only:
+            continue
+        scales: dict[int, set] = {}
+        for page_file in (dest / fx["name"]).glob("*/page-*.json"):
+            i = int(page_file.stem.split("-")[1])
+            for st in json.loads(page_file.read_text()).get("steps", []):
+                if st["step"] == "render":
+                    scales.setdefault(i, set()).add(st["scale"])
+        dump_pdfium(fx, FIXTURES, dest / "_pdfium" / fx["name"], Recorder, scales)
+    if not only:
+        from imgops_vectors import generate as imgops_vectors
+
+        imgops_vectors(FIXTURES, dest, dest / "_imgops", Recorder)
     packs = json.loads(MANIFEST.read_text())
     manifest = {
         "generator": "tools/reference/make_golden.py",

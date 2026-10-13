@@ -1,27 +1,66 @@
+import { useState } from 'react';
 import { PACKS, packBytes } from '@ocr-lab/packs';
 import type { PacksState } from '../hooks/usePacks';
+import type { EngineState } from '../hooks/useEngine';
+import { getEngine } from '../runtime/engine';
+import type { ModelCheck } from '../runtime/engine-api';
 import { formatBytes } from '../format';
 
-export function OfflinePanel({ packs, onClose }: { packs: PacksState; onClose: () => void }) {
+export function OfflinePanel({
+  packs,
+  engine,
+  onClose,
+}: {
+  packs: PacksState;
+  engine: EngineState;
+  onClose: () => void;
+}) {
+  const required = PACKS.filter((p) => !p.optional);
+  const missing = required.filter((p) => !packs.status[p.id]?.complete);
+  const busy = Object.values(packs.progress).some(Boolean);
+  const [checks, setChecks] = useState<ModelCheck[] | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const installRequired = async () => {
+    for (const p of missing) await packs.install(p);
+  };
+  const runCheck = async () => {
+    setChecking(true);
+    try {
+      const files = PACKS.filter((p) => p.origin === 'r2' && packs.status[p.id]?.complete)
+        .flatMap((p) => p.files.map((f) => f.name))
+        .filter((n) => n.endsWith('.onnx'));
+      setChecks(await getEngine().checkModels(files));
+    } finally {
+      setChecking(false);
+    }
+  };
+
   return (
     <div
       className="overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Offline models"
+      aria-label="Offline engine and models"
       onClick={onClose}
     >
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>Offline models</h2>
+          <h2>Offline engine and models</h2>
           <button className="ghost" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </header>
         <p className="muted">
-          Models download once from this site and stay on your device. Each file is checked against
-          its published SHA-256 before it is stored.
+          Everything downloads once from this site and stays on your device. Each file is checked
+          against its published SHA-256 before it is stored.
         </p>
+        {missing.length > 0 && (
+          <button className="primary" disabled={busy} onClick={() => void installRequired()}>
+            Download everything required (
+            {formatBytes(missing.reduce((s, p) => s + packBytes(p), 0))})
+          </button>
+        )}
         <ul className="packs">
           {PACKS.map((p) => {
             const st = packs.status[p.id];
@@ -33,7 +72,8 @@ export function OfflinePanel({ packs, onClose }: { packs: PacksState; onClose: (
                   <div>
                     <strong>{p.title}</strong>
                     <div className="muted small">
-                      {p.id} · {formatBytes(packBytes(p))} · {p.optional ? 'optional' : 'required'}
+                      {p.id} · {formatBytes(packBytes(p))} · {p.optional ? 'optional' : 'required'}{' '}
+                      · {p.license}
                     </div>
                   </div>
                   {st?.complete ? (
@@ -62,6 +102,45 @@ export function OfflinePanel({ packs, onClose }: { packs: PacksState; onClose: (
             );
           })}
         </ul>
+
+        <h3>Engine check</h3>
+        <p className="muted small" data-testid="engine-status">
+          {engine.status === 'ready'
+            ? `PDFium ready in ${engine.info.pdfiumMs.toFixed(0)} ms · ONNX Runtime ${engine.info.ortThreads} thread(s) · ${
+                engine.info.crossOriginIsolated ? 'cross-origin isolated' : 'not isolated'
+              }`
+            : engine.status === 'error'
+              ? `Engine error: ${engine.message}`
+              : engine.status === 'loading'
+                ? 'Starting the engine…'
+                : 'The engine starts once the two runtime packs are installed.'}
+        </p>
+        <button disabled={engine.status !== 'ready' || checking} onClick={() => void runCheck()}>
+          {checking ? 'Checking…' : 'Load and run every installed model'}
+        </button>
+        {checks && (
+          <table className="checks" data-testid="model-checks">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Load</th>
+                <th>Run</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {checks.map((c) => (
+                <tr key={c.model}>
+                  <td>{c.model}</td>
+                  <td>{c.loadMs.toFixed(0)} ms</td>
+                  <td>{c.runMs.toFixed(0)} ms</td>
+                  <td className={c.ok ? 'ok' : 'error'}>{c.ok ? `ok ${c.outputs}` : c.error}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
         <p className="muted small">
           Storage used by this site: {packs.usage === null ? 'unknown' : formatBytes(packs.usage)} ·
           persistent storage:{' '}
@@ -69,7 +148,7 @@ export function OfflinePanel({ packs, onClose }: { packs: PacksState; onClose: (
             ? 'unknown'
             : packs.persisted
               ? 'granted'
-              : 'not granted (the browser may evict models when space runs low)'}
+              : 'not granted (the browser may evict the files when space runs low)'}
         </p>
       </div>
     </div>

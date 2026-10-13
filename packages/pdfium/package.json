@@ -1,0 +1,19 @@
+{
+  "name": "@ocr-lab/pdfium",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed, leak-safe wrapper over PDFium WASM (@embedpdf/pdfium), shaped after the pypdfium2 calls indra-ocr makes.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@embedpdf/pdfium": "2.15.1"
+  },
+  "devDependencies": {
+    "@ocr-lab/golden": "workspace:*"
+  }
+}

@@ -11,17 +11,19 @@ Indra OCR (Datalab, Oct 2026) is a ~1M-parameter CTC recognizer plus a line
 detector, a reading-order/layout model and an orientation model. The core set
 is 8.7 MB of ONNX (18 MB with Chinese).
 
-**Status:** S0 (research & architecture), S1 (scaffold) and S2 (reference
-oracle) are done. The PWA shell, offline model packs (Hugging Face → R2
-pull-through → verified browser cache) and the Cloudflare Worker work end to end.
-22 synthetic fixture PDFs come with per-stage golden data from the Python
-package. Next is S3–S4: PDFium/ORT in the browser, then the TypeScript port.
+**Status:** S0–S3 are done. The offline PWA installs its engine (ONNX Runtime +
+PDFium WASM) and the Indra models, renders PDFs and runs every model with the
+network off. PDFium, ONNX Runtime and the OpenCV operations are verified against
+the pinned Python reference (exact renders and text layers, 0 token-id
+mismatches, bit-exact image ops). Next is S4: porting Indra's OCR pipeline to
+TypeScript.
 
 ```bash
 pnpm install
 pnpm dev        # Vite dev server
 pnpm preview    # production-like: Worker + local R2 at http://localhost:8787
-pnpm test       # unit tests;  pnpm e2e  for browser tests
+pnpm models     # model files for the Node parity tests (sha256-checked)
+pnpm test       # unit + parity tests;  pnpm e2e  for browser tests
 ```
 
 | Doc | |

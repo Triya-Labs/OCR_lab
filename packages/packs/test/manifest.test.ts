@@ -15,7 +15,8 @@ describe('pack manifest', () => {
   });
 
   it('pins upstream to a commit, never a branch or tag', () => {
-    for (const p of PACKS) expect(p.upstream).toMatch(/\/resolve\/[0-9a-f]{40}$/);
+    for (const p of PACKS.filter((x) => x.origin === 'r2'))
+      expect(p.upstream).toMatch(/\/resolve\/[0-9a-f]{40}$/);
   });
 
   it('resolves keys and rejects unknown ones', () => {

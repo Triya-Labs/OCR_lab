@@ -65,7 +65,8 @@ test.describe('model packs (network: pulls from Hugging Face into local R2)', ()
     await core.getByRole('button', { name: 'Download' }).click();
     await expect(core.getByText('installed')).toBeVisible({ timeout: 90_000 });
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.getByRole('button', { name: '● Offline-ready' })).toBeVisible();
+    // The runtime packs (ONNX Runtime, PDFium) are still missing: not offline-ready yet.
+    await expect(page.getByRole('button', { name: '○ Not offline-ready' })).toBeVisible();
 
     await context.setOffline(true);
     await page.reload();

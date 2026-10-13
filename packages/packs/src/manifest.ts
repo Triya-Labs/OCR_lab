@@ -12,28 +12,43 @@ export interface PackFile {
   sha256: string;
 }
 
+/**
+ * Where a pack's files are served from: `r2` at /packs/<prefix>/<name> (the edge
+ * Worker, pulled through from `upstream`), `static` at /runtime/<prefix>/<name>
+ * (the app's own assets, copied from node_modules at build time).
+ */
+export type PackOrigin = 'r2' | 'static';
+
 export interface Pack {
   id: string;
   title: string;
-  /** Key prefix in the R2 bucket; files are served at `/packs/<prefix>/<name>`. */
   prefix: string;
-  /** Immutable upstream the edge Worker pulls a missing file from (`<upstream>/<name>`). */
-  upstream: string;
+  origin: PackOrigin;
+  /** Immutable upstream for r2 packs (`<upstream>/<name>`); null for static packs. */
+  upstream: string | null;
   license: string;
   optional: boolean;
   files: PackFile[];
 }
 
 type Upstream = { url: string; license: string };
-type RawPack = Omit<Pack, 'license'>;
+type RawPack = Omit<Pack, 'upstream' | 'license' | 'origin'> & {
+  origin: string;
+  upstream: string | null;
+  license?: string;
+};
 const upstreams: Record<string, Upstream> = data.upstreams;
-const rawPacks: RawPack[] = data.packs;
+const rawPacks = data.packs as RawPack[];
 
 /** datalab-to/indra-ocr at tag v3.1: the model set indra-ocr 0.3.1 pins. */
 export const INDRA_HF_COMMIT = /\/resolve\/([0-9a-f]{40})$/.exec(upstreams['hf-indra']!.url)![1]!;
 
 export const PACKS: readonly Pack[] = rawPacks.map((p) => {
-  const up = upstreams[p.upstream];
+  if (p.origin !== 'r2' && p.origin !== 'static')
+    throw new Error(`pack ${p.id}: bad origin ${p.origin}`);
+  if (p.origin === 'static')
+    return { ...p, origin: 'static', upstream: null, license: p.license ?? '' };
+  const up = p.upstream ? upstreams[p.upstream] : undefined;
   if (!up) throw new Error(`pack ${p.id}: unknown upstream ${p.upstream}`);
-  return { ...p, upstream: up.url, license: up.license };
+  return { ...p, origin: 'r2', upstream: up.url, license: up.license };
 });

@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { runtimePacks } from './runtime-packs';
 
 // Cross-origin isolation in dev/preview too, so WASM threads behave as in production.
 const isolation = {
@@ -24,6 +25,7 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
+    runtimePacks(),
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',

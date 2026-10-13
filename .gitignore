@@ -12,3 +12,4 @@ playwright-report/
 apps/web/dev-dist/
 tools/reference/.models/
 tools/fixtures/pdf/_*.pdf
+.cache/

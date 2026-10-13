@@ -11,7 +11,7 @@ Overview:
 S0 Research & architecture ✅ (this)
 S1 Scaffold: monorepo, PWA shell, Cloudflare Worker, packs, CI ✅ ───┐
 S2 Reference oracle + fixtures (Python golden data) ✅ ───────────────┤
-S3 Platform: pdfium wrapper, ORT runtime, packs + R2, imgops ────────┤
+S3 Platform: pdfium wrapper, ORT runtime, runtime packs, imgops ✅ ──┤
 S4 Port: OCR path (det → rec → order → layout → markdown) ◄─ biggest │
 S5 Port: text-layer path + auto/ocr/text modes ───────────────────────┤
 S6 Worker pool, scheduling, streaming, cancellation ──────────────────┤
@@ -91,34 +91,51 @@ The critical path is S1 → S3 → S4 → S5 → S6 → S7. That gives a
 char-angle sign quirk on `/Rotate 90` pages, `table_heads` being off by default,
 forms not drawn, and the `ceil` bitmap size.
 
-## S3: Platform layer (pdfium, ORT, packs, imgops)
+## S3: Platform layer ✅ (done)
 
-**Deliverables**
-- `packages/pdfium`: typed wrapper (document open with password errors, page
-  size, gray render with form drawing, textpage char access, page-to-device
-  affine, object walk with depth, write APIs stubbed for S8), with explicit
-  `close()`/`destroy()` and leak tests.
-- `packages/ort`: env setup (`wasmPaths` → `/packs/ort/1.30.0/`, `numThreads`,
-  `proxy: false`), session factory (arena off, opt level all), tensor helpers
-  (int64 BigInt64Array, bool), timing wrapper.
-- `packages/packs` (installer done in S1): add the runtime packs (ORT CPU wasm and
-  pdfium wasm, served as static assets under `/runtime/<pkg>@<version>/`,
-  copied from `node_modules` at build time and listed with their sha256), plus GC
-  of old versions.
-- `packages/indra-ts/src/imgops.ts` + `pyround.ts` (port map §2), with tests
-  against cv2 dumps.
+**Delivered**
+- `packages/pdfium`: a typed, leak-safe wrapper over `@embedpdf/pdfium` 2.15.1.
+  Covers open with typed errors (`password`/`format`/…), page size and
+  rotation, grayscale render (pypdfium2 semantics: `ceil` size, `FPDF_ANNOT |
+  FPDF_GRAYSCALE`, no form environment), text-page chars (code, angle, box),
+  `pageToDevice`, the object walk with depth, and closing that cascades.
+- `packages/ort`: onnxruntime-web 1.30.0 WASM setup from the verified
+  `wasmBinary` (no URL resolution), sessions configured like Python (arena off,
+  opt level all), input filtering, timing, tensor helpers.
+- `packages/indra-ts` (started): `pymath.ts` (banker's rounding, numpy median,
+  float32 FMA) and `imgops.ts` (resize AREA/LINEAR, warpAffine u8/f32,
+  getRotationMatrix2D, rot90, connected components).
+- `packages/golden`: test-only access to fixtures, golden pages and `.npy.gz`
+  arrays. `pnpm models` fetches the model files (sha256-checked) for Node tests
+  and CI.
+- **Runtime packs** `runtime-ort@1.30.0` and `runtime-pdfium@2.15.1`: static
+  assets under `/runtime/<prefix>/`, emitted from `node_modules` by a Vite plugin
+  and pinned by sha256 in `packs.json` (a test fails if a dependency bump changes
+  the bytes). The service worker serves them cache-first, like the models.
+- App: an **engine worker** (Comlink) that loads PDFium and ORT from the packs.
+  It opens PDFs (with a password prompt), renders pages and thumbnails, and has
+  an **engine check** that loads and runs every installed model. "Make available
+  offline" installs all required packs in one click.
 
-**Acceptance**
-- Node test: open a fixture with `packages/pdfium`; render equals the golden
-  hash; text runs equal golden.
-- Browser test: install packs from `wrangler dev`, go offline, create all ORT
-  sessions from the cache.
-- imgops: resize bit-exact on uint8, CC labels identical, warpAffine max diff ≤ 1.
+**Verified**
+- **PDFium WASM = pypdfium2, exactly**, on all 28 fixture pages: sizes, rotation,
+  page-to-device affine, every char's code, angle and box, the object walk, and
+  every render bit-identical (up to the 100 MP page).
+- **onnxruntime-web = native onnxruntime** on all 213 recorded model calls:
+  ≤ 1.7e-4 relative difference, **0 token-id mismatches in 37,630 recognizer
+  positions**.
+- **imgops = OpenCV 5.0.0, bit for bit**: 56 resize cases (incl. 40 line crops,
+  both fast-area paths, area-mode emulation), 8 warps (uint8 replicate and
+  float32 constant), 3 connected-component labelings with stats.
+- Browser (Playwright, wrangler dev + local R2): runtime packs install, then
+  PDFs render **offline**; password prompt; with network, every required pack
+  installs and **every model loads and runs offline**.
 
-**Session prompt**
-> Read `docs/indra-pwa/*`, `CLAUDE.md` and `tools/reference/README.md`. Do Stage S3: implement `packages/pdfium`, `packages/ort`, the runtime packs in `packages/packs`, and `packages/indra-ts/src/imgops.ts` with the tests and acceptance criteria listed. Use golden data from `tools/fixtures`, and test packs against `wrangler dev` local R2.
-
----
+**Found** (port map §6): PDFium 153 vs 156 order RTL text differently, so the
+reference now pins pypdfium2 5.14.0 (PDFium 156, same as the WASM build).
+OpenCV's IPP path is off for these resizes. Its uint8 linear resize rounds with
+`((b0*(r0>>4))>>16 + (b1*(r1>>4))>>16 + 2)>>2`. Its warp uses FMA in both the
+vector and the scalar tail.
 
 ## S4: Port the OCR path (largest stage; may span 2 sessions)
 
@@ -137,7 +154,7 @@ against onnxruntime-web WASM.
 - A Node benchmark script prints per-stage ms. Recorded in `lab/bench/`.
 
 **Session prompt**
-> Read `docs/indra-pwa/04-python-to-ts-port-map.md` first, then the other docs. Do Stage S4: port the OCR path of indra-ocr 0.3.1 to `packages/indra-ts` in the order given in §4 of the port map, gating each module on its golden-fixture tests, then the end-to-end parity gates. Keep the code DOM-free. Record a benchmark in `lab/bench/`. If the stage is too big for one session, stop after `order_post`/`layout_post` with all tests green and write a handoff note in `lab/bench/HANDOFF.md`.
+> Read `docs/indra-pwa/04-python-to-ts-port-map.md` (§5–§6 first), `tools/reference/README.md`, then the other docs. Do Stage S4: port the OCR path of indra-ocr 0.3.1 to `packages/indra-ts` in the order given in §4 of the port map, gating each module on its golden-fixture tests, then the end-to-end parity gates. Keep the code DOM-free. Record a benchmark in `lab/bench/`. If the stage is too big for one session, stop after `order_post`/`layout_post` with all tests green and write a handoff note in `lab/bench/HANDOFF.md`.
 
 ---
 

@@ -1,0 +1,19 @@
+{
+  "name": "@ocr-lab/ort",
+  "version": "0.0.0",
+  "private": true,
+  "description": "onnxruntime-web (WASM EP) setup, session factory and tensor helpers, configured like indra-ocr's Python sessions.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.30.0"
+  },
+  "devDependencies": {
+    "@ocr-lab/golden": "workspace:*"
+  }
+}

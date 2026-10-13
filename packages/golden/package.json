@@ -1,0 +1,13 @@
+{
+  "name": "@ocr-lab/golden",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Test-only (Node): read the fixtures and the golden data recorded from the Python reference.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

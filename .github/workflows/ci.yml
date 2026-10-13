@@ -19,6 +19,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm typecheck
+      # Model files for the onnxruntime-web parity tests (sha256-checked, cached by manifest).
+      - uses: actions/cache@v4
+        with:
+          path: .cache/models
+          key: models-${{ hashFiles('packages/packs/src/packs.json') }}
+      - run: pnpm models
       - run: pnpm test
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium

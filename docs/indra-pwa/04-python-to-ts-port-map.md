@@ -29,11 +29,11 @@ below.
 
 | Need | Used in | TS implementation notes |
 |---|---|---|
-| `cv2.resize(INTER_AREA)` downscale | page_to_input, crop_line, orient_input, estimate_skew | Implement OpenCV's area algorithm exactly: for integer scale, box-average; for fractional scale, OpenCV's weighted-area tables (`computeResizeAreaTab`). Operates on uint8 → uint8 with saturate-round, like OpenCV |
-| `cv2.resize(INTER_LINEAR)` | page_to_input upscale, crop_line upscale | OpenCV half-pixel centres (`(dx+0.5)*scale-0.5`), fixed-point coefficients (`INTER_RESIZE_COEF_BITS=11`) for uint8 → bit-exact |
-| `cv2.connectedComponentsWithStats(connectivity=4)` | det decode | Two-pass union-find on the binary mask. Labels in **raster-scan order of first pixel** (OpenCV's order, which the box order depends on). Stats: left, top, width, height, area |
-| `cv2.getRotationMatrix2D` + `cv2.warpAffine(INTER_LINEAR, BORDER_REPLICATE / constant 0)` | rotate_page (deskew), estimate_skew (float32 ink) | Inverse-map bilinear; float path for the skew search, uint8 path for the page |
-| `np.rot90(gray, -k)` | upright | Index remap |
+| `cv2.resize(INTER_AREA)` downscale | page_to_input, crop_line, orient_input, estimate_skew | **Done in S3** (`imgops.resize`, bit-exact; see §6) |
+| `cv2.resize(INTER_LINEAR)` | page_to_input upscale, crop_line upscale | **Done in S3** (bit-exact; see §6 for the rounding) |
+| `cv2.connectedComponentsWithStats(connectivity=4)` | det decode | **Done in S3** (`imgops.connectedComponents4`): labels in raster order of first pixel, identical labels and stats |
+| `cv2.getRotationMatrix2D` + `cv2.warpAffine(INTER_LINEAR, BORDER_REPLICATE / constant 0)` | rotate_page (deskew), estimate_skew (float32 ink) | **Done in S3** (bit-exact, both paths; see §6) |
+| `np.rot90(gray, -k)` | upright | **Done in S3** (`imgops.rot90`) |
 | `np.percentile` | (mask path only) | skip |
 | `np.median` | detect adaptive, many | **Mean of the two middle values for even n** (numpy semantics) |
 | `np.argsort` | many | numpy defaults to an *unstable* quicksort. Use a stable sort, and add tie-break tests where Python's result depends on it (`order_top_down` uses Python `sorted`, which is stable) |
@@ -96,3 +96,30 @@ lab options, measured against the golden data.
    second order pass never run. Port them behind a flag that defaults to off.
 3. **No PDFium form environment**: AcroForm widgets are not drawn.
 4. **Bitmap size uses `ceil`** (pypdfium2), not `round`.
+
+## 6. Platform findings (S3): what "matching" took
+
+- **PDFium version.** pypdfium2 5.13.0 (PDFium 153) returns a right-to-left
+  text-page run in drawn order. PDFium 156, which is pypdfium2 5.14.0 and also
+  the `@embedpdf/pdfium` 2.15.1 WASM build, returns it in logical order. The
+  reference pins 5.14.0 so its text layer is the browser's text layer. Bump
+  both together and re-run `packages/pdfium/test/parity.test.ts`.
+- **OpenCV resize goes through OpenCV's own C code**, not Intel IPP:
+  `ipp_resize` returns false for `INTER_AREA` (`ippSuper`) and 8-bit linear
+  unless `useIPP_NotExact()`.
+- **uint8 `INTER_LINEAR` rounding.** The vertical pass is
+  `(((b0*(r0>>4))>>16) + ((b1*(r1>>4))>>16) + 2) >> 2` (SIMD and scalar alike),
+  not `(r0*b0 + r1*b1 + 2^21) >> 22`. Coefficients are
+  `saturate_cast<short>(float(1-fx)*2048)`, half-to-even. At exactly 2x down,
+  LINEAR becomes the fast area path `(a+b+c+d+2)>>2`.
+- **INTER_AREA** is a true weighted box filter only when both axes shrink.
+  Otherwise it is linear with the "area" coefficient formula on both axes.
+  Integer scales take the fast path.
+- **warpAffine (OpenCV 5).** The new kernels compute coordinates in float32
+  (`fma(M0, x, y*M1 + M2)`) and interpolate with FMAs (`v0 + fx*(v1-v0)`). The
+  x86-64 wheel's AVX2 dispatch contracts the scalar tail too, so with 16 lanes
+  the TS port is bit-exact (`WARP_SIMD_LANES`).
+- **Still to match in S4:** numpy's float32 `sum` is pairwise (blocks of 128,
+  8 accumulators). `estimate_skew` sums the warped ink rows with it, and the
+  sharpness argmax depends on those sums. Port `pairwise_sum` and test it
+  against numpy, including whether the reduction starts from the first element.
