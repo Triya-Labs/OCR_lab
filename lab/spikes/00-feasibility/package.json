@@ -1,0 +1,10 @@
+{
+  "name": "indra-feasibility-spike",
+  "private": true,
+  "description": "Runs Indra OCR's ONNX models in onnxruntime-web (WASM) and PDFium WASM under Node, for parity with the Python reference.",
+  "type": "module",
+  "dependencies": {
+    "@embedpdf/pdfium": "2.15.1",
+    "onnxruntime-web": "1.30.0"
+  }
+}
