@@ -11,9 +11,17 @@ Indra OCR (Datalab, Oct 2026) is a ~1M-parameter CTC recognizer plus a line
 detector, a reading-order/layout model and an orientation model. The core set
 is 8.7 MB of ONNX (18 MB with Chinese).
 
-**Status: Stage 0 (research & architecture) done. It is feasible.** The models
-run in onnxruntime-web with outputs matching native ORT, and PDFium WASM renders
-pixel-identically to the Python reference.
+**Status:** S0 (research & architecture) and S1 (scaffold) are done. The PWA
+shell, offline model packs (Hugging Face → R2 pull-through → verified browser
+cache) and the Cloudflare Worker work end to end. Next is S2–S4, porting the
+Indra pipeline to TypeScript.
+
+```bash
+pnpm install
+pnpm dev        # Vite dev server
+pnpm preview    # production-like: Worker + local R2 at http://localhost:8787
+pnpm test       # unit tests;  pnpm e2e  for browser tests
+```
 
 | Doc | |
 |---|---|
@@ -22,6 +30,7 @@ pixel-identically to the Python reference.
 | [02 Implementation plan](docs/indra-pwa/02-implementation-plan.md) | stages S1–S10 with acceptance criteria and session prompts |
 | [03 Output formats](docs/indra-pwa/03-output-formats.md) | Datalab-style md/html/json/chunks + JSONL, txt, searchable PDF, DOCX, CSV |
 | [04 Python → TS port map](docs/indra-pwa/04-python-to-ts-port-map.md) | module inventory, OpenCV/numpy replacements, parity pitfalls |
+| [05 Deployment](docs/indra-pwa/05-deployment.md) | Cloudflare Workers Builds + R2 setup, checks, troubleshooting |
 | [Spike 00](lab/spikes/00-feasibility/) | reproducible evidence (`run.sh`) |
 
 ## Licenses

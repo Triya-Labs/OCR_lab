@@ -9,7 +9,7 @@ Overview:
 
 ```
 S0 Research & architecture ✅ (this)
-S1 Scaffold: monorepo, PWA shell, Cloudflare Worker, CI ─────────────┐
+S1 Scaffold: monorepo, PWA shell, Cloudflare Worker, packs, CI ✅ ───┐
 S2 Reference oracle + fixtures (Python golden data) ──────────────────┤ (S1 ∥ S2)
 S3 Platform: pdfium wrapper, ORT runtime, packs + R2, imgops ────────┤
 S4 Port: OCR path (det → rec → order → layout → markdown) ◄─ biggest │
@@ -26,30 +26,40 @@ The critical path is S1 → S3 → S4 → S5 → S6 → S7. That gives a
 
 ---
 
-## S1: Scaffold (monorepo, PWA shell, edge Worker, CI)
+## S1: Scaffold ✅ (done)
 
-**Deliverables**
-- pnpm workspace with the `apps/web`, `packages/*`, `edge`, `tools` layout from
-  architecture §3; TypeScript strict, ESLint + Prettier, Vitest.
-- `apps/web`: Vite + React + TS, vite-plugin-pwa (injectManifest), manifest
-  with icons, `file_handlers`, `share_target`, an empty three-pane layout, and an
-  "offline-ready" badge driven by the SW.
-- `edge/`: Worker with static assets + `PACKS` R2 binding. `/packs/*` route
-  (Range, ETag, immutable cache headers); COOP/COEP/CORP + CSP on every
-  response; SPA fallback.
-- GitHub Actions: lint, typecheck, unit tests on PR. Deploy job (manual
-  dispatch) using `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`.
-- `CLAUDE.md` with repo conventions and a link to these docs.
+**Delivered**
+- pnpm workspace (`apps/web`, `packages/packs`, `edge`); TypeScript strict,
+  Prettier, Vitest; exact pinned versions (none newer than two weeks old).
+- `apps/web`: Vite 8 + React 19 PWA (vite-plugin-pwa injectManifest).
+  Precached shell; manifest with icons, `file_handlers` + `launchQueue` ("Open
+  with OCR Lab" for PDFs on desktop); three-pane desktop-first layout; options
+  bar; drag-drop; offline badge; update prompt; About/Licenses page with the
+  model license's use restrictions (a license requirement).
+- `packages/packs`: the pack manifest (Indra v3.1 core/CJK/math, pinned HF
+  commit + sha256 + size) and the browser installer (streamed download with
+  progress, size + sha256 verification, Cache Storage, resume, remove with
+  shared-file safety, `storage.persist()`). Pulled forward from S3.
+- `edge/` + root `wrangler.jsonc`: Worker with static assets, `/packs/*` from
+  R2 with **pull-through from Hugging Face** (R2 verifies sha256 on write),
+  Range/ETag/HEAD, an allowlist (404 for anything else), and
+  COOP/COEP/CORP/CSP headers on everything.
+- CI (GitHub Actions): format, typecheck, unit tests, build, Playwright.
+  Deploys are by Cloudflare Workers Builds; see `05-deployment.md`.
+- `CLAUDE.md`.
 
-**Acceptance**
-- `pnpm dev` serves the shell; `pnpm -F edge dev` (wrangler + local R2) serves
-  the shell with `crossOriginIsolated === true` (Playwright check).
-- Lighthouse PWA installability passes; the shell reloads offline.
+**Verified**
+- 20 unit tests: manifest, installer integrity (corrupt, truncated, oversized,
+  abort, resume), Worker routes (pull-through once, size/sha mismatch → 502,
+  Range 206, 304, HEAD, 405, traversal 404), and the header sync check.
+- 5 Playwright tests against `wrangler dev` (local R2): cross-origin isolated
+  (SharedArrayBuffer available), manifest/404, offline reload, drag-drop
+  with no upload, and (with network) **installing the core pack from Hugging
+  Face → R2 → browser cache, then reading every model file with the network
+  off**.
+- `wrangler deploy --dry-run` validates the config and bindings.
 
-**Session prompt**
-> Read `docs/indra-pwa/01-architecture.md` and `02-implementation-plan.md`. Do Stage S1 exactly as specified: scaffold the pnpm monorepo, the Vite+React PWA shell, the Cloudflare Worker in `edge/` (static assets + R2 `/packs/*` route + COOP/COEP/CSP headers), CI, and a `CLAUDE.md`. Use exact pinned versions. Add a Playwright smoke test proving `crossOriginIsolated` and offline reload. Commit and push to the working branch.
-
----
+**Deferred**: `share_target` (needs a SW POST handler, so it moves to S7).
 
 ## S2: Reference oracle + golden fixtures
 
@@ -90,23 +100,22 @@ coverage table in the README).
 - `packages/ort`: env setup (`wasmPaths` → `/packs/ort/1.30.0/`, `numThreads`,
   `proxy: false`), session factory (arena off, opt level all), tensor helpers
   (int64 BigInt64Array, bool), timing wrapper.
-- `packages/packs`: manifest schema, streaming download with progress, sha256
-  verify (WebCrypto), Cache Storage put/get, persist(), GC of old versions.
-  Shared by the page and the SW.
-- `tools/publish-packs.mjs` + **R2 bucket populated** (preview env): HF v3.1
-  files, LICENSE + NOTICE, ORT wasm (CPU + jsep), pdfium wasm, manifest.json.
+- `packages/packs` (installer done in S1): add the runtime packs (ORT CPU wasm and
+  pdfium wasm, served as static assets under `/runtime/<pkg>@<version>/`,
+  copied from `node_modules` at build time and listed with their sha256), plus GC
+  of old versions.
 - `packages/indra-ts/src/imgops.ts` + `pyround.ts` (port map §2), with tests
   against cv2 dumps.
 
 **Acceptance**
 - Node test: open a fixture with `packages/pdfium`; render equals the golden
   hash; text runs equal golden.
-- Browser test: install packs from the preview Worker, go offline, create all
-  ORT sessions from the cache.
+- Browser test: install packs from `wrangler dev`, go offline, create all ORT
+  sessions from the cache.
 - imgops: resize bit-exact on uint8, CC labels identical, warpAffine max diff ≤ 1.
 
 **Session prompt**
-> Read `docs/indra-pwa/*`. Do Stage S3: implement `packages/pdfium`, `packages/ort`, `packages/packs`, `tools/publish-packs.mjs`, and `packages/indra-ts/src/imgops.ts` with the tests and acceptance criteria listed. Use golden data from `tools/fixtures`. Publish packs to the preview R2 bucket only if Cloudflare credentials are configured; otherwise test against `wrangler dev` local R2.
+> Read `docs/indra-pwa/*` and `CLAUDE.md`. Do Stage S3: implement `packages/pdfium`, `packages/ort`, the runtime packs in `packages/packs`, and `packages/indra-ts/src/imgops.ts` with the tests and acceptance criteria listed. Use golden data from `tools/fixtures`, and test packs against `wrangler dev` local R2.
 
 ---
 
@@ -208,9 +217,10 @@ recovers the text). Exports work offline.
 
 ## S9: Hardening & performance
 
-- Device matrix and perf budgets (scanned page ≤ 1.5 s desktop / ≤ 4 s
-  mid-range phone, digital page ≤ 0.4 s / ≤ 1 s); memory caps per
-  `deviceMemory`; iOS specifics.
+- **Desktop first** (decided): Chrome/Edge/Firefox/Safari on Windows, macOS
+  and Linux, with budgets of scanned page ≤ 1.5 s and digital page ≤ 0.4 s on a
+  4-core laptop. Mobile (≤ 4 s / ≤ 1 s, memory caps per `deviceMemory`, iOS
+  specifics) comes after.
 - **Math pack**: port `math.py` (KV-cache decode loop, early stop) + UI toggle.
 - Experiments, each with a result note in `lab/bench/`:
   1. WebGPU EP (jsep build from R2) for det/orient/rec; op coverage + speed.
@@ -244,15 +254,13 @@ recovers the text). Exports work offline.
 - Commits are small and per module. Each stage ends with a push to the working
   branch. PRs are opened only when requested.
 
-## What I need from you (before or during S1/S3)
+## Decisions confirmed (after S0)
 
-1. **Cloudflare**: an account, an R2 bucket name (proposed `indra-lab-packs`),
-   a domain/subdomain (or `*.workers.dev` for now), and an API token with
-   *Workers Scripts:Edit* + *R2:Edit*, added as GitHub repo secrets.
-2. Confirm that **React** is fine for the UI (the alternative is Svelte;
-   React has the larger ecosystem for future lab work).
-3. Confirm **Chinese (CJK pack, +9 MB) as optional download**. The default
+1. **Cloudflare**: the GitHub account is connected to Cloudflare, so deploys go
+   through Workers Builds. The R2 bucket is `indra-lab-packs`. Setup steps:
+   [05-deployment.md](05-deployment.md).
+2. **React** for the UI.
+3. **Chinese** is an optional download (`indra-cjk@v3.1`, 9 MB). The default
    install covers Latin/Cyrillic/Greek/Devanagari/Bengali OCR plus any-script
    digital text layers.
-4. Any target devices you care about most (e.g. specific Android/iOS
-   versions), so S9 measures the right ones.
+4. **Desktops first** for performance work and testing.

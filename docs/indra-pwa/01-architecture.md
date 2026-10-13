@@ -20,7 +20,7 @@ numbers behind the decisions below.
 | A3 | Pipeline glue | **Hand-port `indra_ocr` to TypeScript**, module by module, with golden-fixture parity tests against the pinned Python package | Pyodide running the real package (numpy + opencv ≈ 30 MB extra, slow cold start, still needs a JS bridge to ORT-web and pdfium, since `pypdfium2` and `onnxruntime` don't run in Pyodide). opencv.js (8–10 MB for 4 functions) |
 | A4 | Concurrency | **Worker pool**: each page worker owns its own PDFium + ORT sessions and processes one page per task. Pool size and threads per worker are configurable | Main-thread inference (freezes the UI). One worker with N ORT threads only (lower throughput; needs cross-origin isolation) |
 | A5 | Offline | **Service worker**: app shell precached at install; engine/model **packs** downloaded on demand into Cache Storage, verified by sha256 | Precaching everything (forces a ~14–60 MB first load). localStorage/IndexedDB blobs for models (no streaming, awkward for ORT) |
-| A6 | Hosting | **One Cloudflare Worker with static assets** (app shell) **+ R2 binding** serving `/packs/*` on the **same origin** | Pages + R2 public bucket on another domain (cross-origin isolation then needs CORP/CORS on R2; harder to set cache headers). jsep wasm is 27 MB, over the 25 MiB static-asset limit, so it must come from R2 anyway |
+| A6 | Hosting | **One Cloudflare Worker with static assets** (app shell) **+ R2 binding** serving `/packs/*` on the **same origin**, R2 filled by pull-through from the pinned upstream, deployed by Workers Builds | Pages + R2 public bucket on another domain (cross-origin isolation then needs CORP/CORS on R2; harder to set cache headers). jsep wasm is 27 MB, over the 25 MiB static-asset limit, so it must come from R2 anyway |
 | A7 | Internal data model | **Indra `Page` (lines, blocks, markdown, source, rotation, skew, timings) per page**, wrapped in a `DocumentResult`; every export is a pure function of that | Exporters reading model outputs directly (couples formats to one engine) |
 | A8 | Lab extensibility | An **`OcrEngine` interface**; Indra is the first adapter. Results normalize to the same schema | Indra-specific UI |
 | A9 | UI stack | **Vite + React + TypeScript**, Comlink for worker RPC, vite-plugin-pwa (injectManifest) | Heavier frameworks; no SSR needed |
@@ -81,14 +81,13 @@ OCR_lab/
 │  │  └─ src/{imgops,det_post,rec_preproc,vocab,pipeline,order_post,layout_post,textlayer,document,math}.ts
 │  ├─ pdfium/                    # typed wrapper over @embedpdf/pdfium (doc, page, render, textpage, objects, write)
 │  ├─ ort/                       # session factory, env config, tensor helpers
-│  ├─ packs/                     # pack manifest schema, download + verify + cache (shared by app & SW)
+│  ├─ packs/                     # pack manifest (pinned files + sha256), browser installer (shared by app, SW, edge)
 │  └─ formats/                   # exporters: md, html, json (datalab-style), indra-jsonl, chunks, txt, searchable-pdf, docx, csv
-├─ edge/                         # Cloudflare Worker: static assets + /packs/* from R2 + security headers
-│  └─ wrangler.jsonc
+├─ edge/                         # Cloudflare Worker: /packs/* from R2 (pull-through) + security headers
+├─ wrangler.jsonc                # at the root so Workers Builds needs no extra settings
 ├─ tools/
 │  ├─ reference/                 # Python: pinned indra-ocr, golden-fixture generator, scorer
 │  ├─ fixtures/                  # synthetic test PDFs generator (no licensing issues)
-│  └─ publish-packs.mjs          # HF → verify → R2 upload + manifest
 ├─ lab/
 │  ├─ spikes/00-feasibility/     # Stage 0 evidence (this research)
 │  └─ bench/                     # benchmark configs + results history
@@ -229,15 +228,19 @@ Additional PWA features:
 
 ## 7. Cloudflare deployment
 
+Details and the one-time dashboard setup are in
+[05-deployment.md](05-deployment.md).
+
 ```
-edge/ (one Worker, deployed with wrangler)
-  assets:  apps/web/dist  (app shell, ≤25 MiB per file)
+wrangler.jsonc (repo root; one Worker "ocr-lab", deployed by Cloudflare Workers Builds)
+  assets:  apps/web/dist  (app shell, ≤25 MiB per file; headers from apps/web/public/_headers)
   binding: PACKS → R2 bucket "indra-lab-packs"
-  routes:
-    GET /packs/*       → R2 get (supports Range, If-None-Match), Content-Type by extension,
-                         Cache-Control: public, max-age=31536000, immutable
-    GET /packs/manifest.json → Cache-Control: no-cache
-    everything else    → static assets (SPA fallback to index.html)
+  run_worker_first: /packs/*
+    GET|HEAD /packs/manifest.json → manifest from packages/packs (Cache-Control: no-cache)
+    GET|HEAD /packs/<key>         → R2 (Range, If-None-Match); on a miss, pull through from the
+                                    pinned upstream (HF commit URL), with R2 verifying the sha256
+                                    on write; Cache-Control: public, max-age=31536000, immutable
+    any key not in the manifest   → 404 (the Worker is never an open proxy)
   headers on every response:
     Cross-Origin-Opener-Policy: same-origin
     Cross-Origin-Embedder-Policy: require-corp      (enables SharedArrayBuffer → WASM threads)
@@ -247,16 +250,14 @@ edge/ (one Worker, deployed with wrangler)
 
 - Packs are on the same origin as the app, so cross-origin isolation works
   without CORS/CORP setup on R2, and the SW can cache them freely.
-- `tools/publish-packs.mjs` downloads from HF at the pinned revision (and
-  copies the ORT/PDFium wasm from `node_modules`). It computes sha256, uploads
-  with `wrangler r2 object put`, then writes and uploads `manifest.json`. It is
-  idempotent and refuses to overwrite an existing versioned path with different
-  bytes.
-- Environments: `preview` (per branch, `wrangler versions upload`) and
-  `production`. GitHub Actions deploys after tests pass; it needs
-  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.
-- Cost: R2 egress is free. Storage is about 70 MB per version, which is
-  negligible.
+- **R2 fills itself** (pull-through), so no upload step or upload credentials
+  are needed. Integrity is checked twice: R2 verifies the sha256 when it
+  stores a file, and the browser installer verifies it again before caching.
+- Deploys: **Cloudflare Workers Builds** (the account's GitHub integration)
+  runs `pnpm run build` then `npx wrangler deploy` on `main`, and
+  `npx wrangler versions upload` (a preview URL) on other branches. GitHub
+  Actions only runs the test suite, with no Cloudflare secrets.
+- Cost: R2 egress is free; storage is about 40 MB per model version.
 
 ## 8. UI (Datalab playground-like)
 

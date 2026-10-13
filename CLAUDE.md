@@ -1,0 +1,36 @@
+# OCR_lab: notes for Claude Code sessions
+
+This lab runs small OCR models fully in the browser, as an offline PWA hosted on
+Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
+`docs/indra-pwa/` before changing anything: 00 research, 01 architecture,
+02 staged plan (S1–S10), 03 output formats, 04 Python→TS port map,
+05 deployment.
+
+## Layout
+- `apps/web`: the PWA (Vite + React + TS). `src/sw.ts` is the service worker
+  (precached shell; it only reads the packs cache).
+- `packages/packs`: pack manifest (pinned model files + sha256) and the browser
+  installer (`@ocr-lab/packs/browser`).
+- `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
+  from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
+  root (Workers Builds deploys from there).
+- `lab/spikes`: research evidence. Throwaway scripts, not product code.
+
+## Commands
+- `pnpm install`, `pnpm dev` (Vite), `pnpm preview` (build + wrangler dev with
+  local R2)
+- `pnpm typecheck`, `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
+  wrangler dev; `E2E_NETWORK=1` also tests pulling models from Hugging Face)
+- `pnpm format` before committing (CI runs `format:check`)
+
+## Rules
+- Pin exact dependency versions. Model files are pinned by HF commit + sha256 in
+  `packages/packs/src/manifest.ts`; never point at a branch or tag.
+- User documents never leave the device: no uploads, no analytics.
+- Keep `edge/src/headers.ts` and `apps/web/public/_headers` in sync (a test
+  enforces it). COOP/COEP must stay on, since WASM threads need them.
+- Ported Indra code must match the pinned Python package (golden-fixture parity
+  tests, port map §4). The model license notice and use restrictions stay on the
+  About page.
+- In this sandbox, Playwright uses the pre-installed Chromium (pinned
+  `@playwright/test` 1.56.1 matches it); do not run `playwright install` here.
