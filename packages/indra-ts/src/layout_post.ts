@@ -5,8 +5,10 @@
 // same [n, n], tab = three [n, n] matrices (same row / column / cell).
 
 import { argsortStable, BLOCK_CLASSES, blockClass, cluster, type Box } from './order_post';
-import { f32, meanF32, median, medianF32 } from './pymath';
+import { meanF32, median, medianF32 } from './pymath';
 import { cps, htmlEscape, isAlphaChar, isLowerChar, pyRoundTo, pyStrip } from './pystr';
+
+const f32 = Math.fround; // module-local (see imgops.ts)
 
 export const HEADER = BLOCK_CLASSES.indexOf('Page-Header');
 export const FOOTER = BLOCK_CLASSES.indexOf('Page-Footer');

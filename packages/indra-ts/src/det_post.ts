@@ -4,7 +4,9 @@
 // (float32 maps, float64 bincount sums), so boxes match given the same det output.
 
 import { connectedComponents4, resize, type GrayF32, type GrayU8 } from './imgops';
-import { f32, npExpF32, pyRound } from './pymath';
+import { npExpF32, pyRound } from './pymath';
+
+const f32 = Math.fround; // module-local (see imgops.ts)
 
 export const CORE_FRAC = 0.4;
 export const CORE_X_SHRINK = 0.15;

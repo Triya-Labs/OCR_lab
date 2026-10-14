@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "deploy": "pnpm build && wrangler deploy",
-    "models": "node tools/fetch-models.mjs"
+    "models": "node tools/fetch-models.mjs",
+    "parity": "node --experimental-transform-types --no-warnings --import ./tools/node-ts/register.mjs packages/indra-ts/parity/cli.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

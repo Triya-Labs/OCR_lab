@@ -8,8 +8,10 @@
 // quicksort is replaced by a stable sort: on ties the result may differ from
 // numpy's, but where ties can occur here they do not change the order.
 
-import { f32, logaddexpF32, medianF32, npLogF32, pairwiseSumF32, pyRound } from './pymath';
+import { logaddexpF32, medianF32, npLogF32, pairwiseSumF32, pyRound } from './pymath';
 import { cps, isDigitChar, isUpperChar, pyIsDigit, pyRstrip, pyStrip } from './pystr';
+
+const f32 = Math.fround; // module-local (see imgops.ts)
 
 export const N_GEOM = 10;
 export const N_TEXT = 6;
