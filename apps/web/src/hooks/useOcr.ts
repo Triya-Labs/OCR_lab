@@ -72,6 +72,8 @@ export function useOcr() {
         current = result;
         stages = {};
         publish(result.cancelled ? 'cancelled' : 'done');
+        // For the lab's browser benchmark (e2e/bench.spec.ts): the last run's results.
+        (globalThis as { __ocrLastRun?: OcrRun }).__ocrLastRun = result;
       } catch (e) {
         publish('error', String(e));
       }

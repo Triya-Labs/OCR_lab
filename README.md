@@ -19,7 +19,9 @@ mismatches, bit-exact image ops). S4 is done too: Indra's OCR path runs in
 TypeScript (`packages/indra-ts`) on onnxruntime-web, and every fixture page in
 `mode=ocr` reproduces the Python output (identical boxes, text, blocks and
 markdown). S5 added the PDF text-layer path: the `auto` and `text` modes also
-reproduce the Python output on every fixture. Next is S6: the worker pool.
+reproduce the Python output on every fixture. S6 runs it in the browser: a pool
+of page workers streams results page by page, with cancellation, and a 30-page
+document gives the same markdown as Python. Next is S7: the full UI.
 
 ```bash
 pnpm install

@@ -1,0 +1,132 @@
+{
+  "generator": "e2e/bench.spec.ts",
+  "date": "2026-10-14T06:49:57.397Z",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+    "cores": 4,
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.7390.37 Safari/537.36"
+  },
+  "document": {
+    "pages": 30,
+    "sources": [
+      ["scan-tiny-text", 0],
+      ["digital-article", 0],
+      ["digital-two-column", 0],
+      ["digital-two-column", 1],
+      ["digital-tables", 0],
+      ["multipage-mixed", 0],
+      ["multipage-mixed", 2],
+      ["digital-multiscript", 0],
+      ["form", 0],
+      ["math", 0],
+      ["multipage-mixed", 1],
+      ["digital-article", 0],
+      ["digital-two-column", 0],
+      ["digital-two-column", 1],
+      ["digital-tables", 0],
+      ["multipage-mixed", 0],
+      ["multipage-mixed", 2],
+      ["digital-multiscript", 0],
+      ["form", 0],
+      ["math", 0],
+      ["scan-article", 0],
+      ["hybrid-image-text", 0],
+      ["digital-article", 0],
+      ["digital-two-column", 0],
+      ["digital-two-column", 1],
+      ["digital-tables", 0],
+      ["multipage-mixed", 0],
+      ["multipage-mixed", 2],
+      ["digital-multiscript", 0],
+      ["form", 0]
+    ]
+  },
+  "runs": "median of 2 warm runs (the cold run creates workers and sessions)",
+  "shapes": [
+    {
+      "workers": 1,
+      "threads": 1,
+      "coldMs": 16854,
+      "wallMs": 17185,
+      "pagesPerS": 1.7457084666860636,
+      "textPageMedianMs": 279.27499999990687,
+      "ocrPageMedianMs": 2297.5699999993667,
+      "stagesMs": {
+        "text_ms": 383.2749999994412,
+        "render_ms": 537.5550000001676,
+        "orient_ms": 2304.5349999996834,
+        "det_ms": 9133.32499999972,
+        "rec_ms": 3130.329999999609,
+        "order_ms": 230.07499999878928
+      }
+    },
+    {
+      "workers": 1,
+      "threads": 2,
+      "coldMs": 14725,
+      "wallMs": 13438,
+      "pagesPerS": 2.2324750706950436,
+      "textPageMedianMs": 227.40999999968335,
+      "ocrPageMedianMs": 1747.8650000002235,
+      "stagesMs": {
+        "text_ms": 392.8449999988079,
+        "render_ms": 467.45499999960884,
+        "orient_ms": 2231.8149999994785,
+        "det_ms": 6628.644999999553,
+        "rec_ms": 1786.6900000004098,
+        "order_ms": 197.94000000040978
+      }
+    },
+    {
+      "workers": 2,
+      "threads": 1,
+      "coldMs": 9502,
+      "wallMs": 9864,
+      "pagesPerS": 3.041362530413625,
+      "textPageMedianMs": 305.5800000000745,
+      "ocrPageMedianMs": 2343.9800000009127,
+      "stagesMs": {
+        "text_ms": 363.17999999877065,
+        "render_ms": 493.6949999979697,
+        "orient_ms": 2317.329999999609,
+        "det_ms": 9156.025000002235,
+        "rec_ms": 2928.580000001006,
+        "order_ms": 225.80999999912456
+      }
+    },
+    {
+      "workers": 2,
+      "threads": 2,
+      "coldMs": 10220,
+      "wallMs": 8697,
+      "pagesPerS": 3.449465332873405,
+      "textPageMedianMs": 257.93500000052154,
+      "ocrPageMedianMs": 2078.7450000001118,
+      "stagesMs": {
+        "text_ms": 507.4750000019558,
+        "render_ms": 568.8700000005774,
+        "orient_ms": 2509.480000000447,
+        "det_ms": 7949.8149999994785,
+        "rec_ms": 2087.929999999702,
+        "order_ms": 259.0150000010617
+      }
+    },
+    {
+      "workers": 4,
+      "threads": 1,
+      "coldMs": 8588,
+      "wallMs": 4962,
+      "pagesPerS": 6.045949214026603,
+      "textPageMedianMs": 345.10000000009313,
+      "ocrPageMedianMs": 2708.4849999998696,
+      "stagesMs": {
+        "text_ms": 721.9399999976158,
+        "render_ms": 662.8199999998324,
+        "orient_ms": 2644.0749999997206,
+        "det_ms": 10925.384999998845,
+        "rec_ms": 3714.7050000000745,
+        "order_ms": 313.0699999984354
+      }
+    }
+  ]
+}

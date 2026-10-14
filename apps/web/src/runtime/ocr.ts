@@ -10,13 +10,29 @@ export const RECYCLE_AFTER = 40;
 /** How long a cancelled page may take to stop before its worker is terminated. */
 export const CANCEL_GRACE_MS = 3000;
 
+/**
+ * The pool plan for this device (architecture §5). The lab can override the
+ * shape with ?workers=N&threads=M in the URL (benchmarks).
+ */
 export function devicePlan(): PoolPlan {
   const nav = navigator as Navigator & { deviceMemory?: number };
-  return poolPlan({
+  const plan = poolPlan({
     hardwareConcurrency: nav.hardwareConcurrency ?? 1,
     crossOriginIsolated: globalThis.crossOriginIsolated ?? false,
     deviceMemory: nav.deviceMemory,
   });
+  const q = new URLSearchParams(globalThis.location?.search ?? '');
+  const int = (k: string) => {
+    const v = Number(q.get(k));
+    return Number.isInteger(v) && v >= 1 && v <= 16 ? v : null;
+  };
+  return {
+    ...plan,
+    workers: int('workers') ?? plan.workers,
+    threadsPerWorker: globalThis.crossOriginIsolated
+      ? (int('threads') ?? plan.threadsPerWorker)
+      : 1,
+  };
 }
 
 /** A page worker the pool can drive: a Worker running page.worker.ts, wrapped with Comlink. */
