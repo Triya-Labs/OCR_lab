@@ -94,3 +94,107 @@ export function medianF32(values: ArrayLike<number>): number {
   const m = n >> 1;
   return n % 2 ? a[m]! : f32(f32(a[m - 1]! + a[m]!) / 2);
 }
+
+// ---------------------------------------------------------------------------
+// numpy's float32 SIMD exp / log (x86-64 AVX512F and AVX2+FMA3 kernels,
+// numpy/_core/src/umath/loops_exponent_log.dispatch.c.src). They are not
+// correctly rounded (up to 2.5 / 3.8 ulp), so Math.exp / Math.log would differ
+// in the last bit for a few percent of inputs. Ported from numpy (BSD-3-Clause).
+// ---------------------------------------------------------------------------
+
+const F32 = new Float32Array(1);
+const U32 = new Uint32Array(F32.buffer);
+
+/** The adjacent float32 above (dir > 0) or below (dir < 0) a finite float32 x. */
+function nextF32(x: number, dir: number): number {
+  if (x === 0) return dir > 0 ? 1.401298464324817e-45 : -1.401298464324817e-45;
+  F32[0] = x;
+  U32[0]! += x > 0 === dir > 0 ? 1 : -1;
+  return F32[0]!;
+}
+
+/** Exact float32 fused multiply-add: a*b + c rounded once (a, b, c float32 values). */
+export function fmaF32Exact(a: number, b: number, c: number): number {
+  const p = a * b; // exact: 24 + 24 bits
+  const t = p + c;
+  const r = f32(t);
+  if (r === t) return r;
+  // Double rounding can only go wrong when t is exactly a float32 midpoint.
+  const o = nextF32(r, t > r ? 1 : -1);
+  if (2 * t !== r + o) return r;
+  const bp = t - c;
+  const err = p - bp + (c - (t - bp)); // TwoSum: p + c = t + err exactly
+  if (err === 0) return r;
+  return err > 0 === o > r ? o : r;
+}
+
+const LOG2E_F = f32(1.4426950408889634);
+const LOGE2_F = f32(0.6931471805599453);
+const SQRT1_2_F = f32(0.7071067811865476);
+const EXP_C1 = f32(-6.93145752e-1);
+const EXP_C2 = f32(-1.42860677e-6);
+// npy_simd_data.h coefficients (C float literals: each rounded to float32).
+const EXP_P = [
+  9.999999999980870924916e-1, 7.257664613233124478488e-1, 2.473615434895520810817e-1,
+  5.114512081637298353406e-2, 6.757896990527504603057e-3, 5.082762527590693718096e-4,
+].map(f32);
+const EXP_Q = [1, -2.742335390411667452936e-1, 2.159509375685829852307e-2].map(f32);
+const LOG_P = [
+  0, 9.999999999999998702752e-1, 2.112677543073053063722, 1.480000633576506585156,
+  3.808837741388407920751e-1, 2.589979117907922693523e-2,
+].map(f32);
+const LOG_Q = [
+  1, 2.612677543073109236779, 2.453006071784736363091, 9.864942958519418960339e-1,
+  1.546476374983906719538e-1, 5.87509540312457434295e-3,
+].map(f32);
+const RINT_MAGIC = 12582912; // 0x1.8p+23
+
+/** numpy float32 `np.exp` (SIMD kernel) of a float32 value. */
+export function npExpF32(xin: number): number {
+  if (xin !== xin) return NaN;
+  if (xin >= 88.72283935546875) return Infinity;
+  if (xin <= -103.97208404541016) return 0;
+  let q = f32(xin * LOG2E_F);
+  q = f32(f32(q + RINT_MAGIC) - RINT_MAGIC);
+  let x = fmaF32Exact(q, EXP_C1, xin);
+  x = fmaF32Exact(q, EXP_C2, x);
+  x = fmaF32Exact(q, 0, x);
+  let num = fmaF32Exact(EXP_P[5]!, x, EXP_P[4]!);
+  for (let k = 3; k >= 0; k--) num = fmaF32Exact(num, x, EXP_P[k]!);
+  let den = fmaF32Exact(EXP_Q[2]!, x, EXP_Q[1]!);
+  den = fmaF32Exact(den, x, EXP_Q[0]!);
+  return f32(f32(num / den) * 2 ** q); // scalef: one rounding (denormals included)
+}
+
+/** numpy float32 `np.log` (SIMD kernel) of a float32 value. */
+export function npLogF32(xin: number): number {
+  if (xin !== xin) return NaN;
+  if (xin < 0) return NaN;
+  if (xin === 0) return -Infinity;
+  if (xin === Infinity) return Infinity;
+  // getexp / getmant (_MM_MANT_NORM_p5_1): xin = m * 2^e with m in [0.5, 1)
+  let e = Math.floor(Math.log2(xin));
+  if (2 ** e > xin) e--;
+  else if (2 ** (e + 1) <= xin) e++;
+  let exponent = e + 1;
+  let x = xin / 2 ** exponent; // exact
+  if (x <= SQRT1_2_F) {
+    x = x + x;
+    exponent -= 1;
+  }
+  x = f32(x - 1);
+  let num = fmaF32Exact(LOG_P[5]!, x, LOG_P[4]!);
+  for (let k = 3; k >= 0; k--) num = fmaF32Exact(num, x, LOG_P[k]!);
+  let den = fmaF32Exact(LOG_Q[5]!, x, LOG_Q[4]!);
+  for (let k = 3; k >= 0; k--) den = fmaF32Exact(den, x, LOG_Q[k]!);
+  return fmaF32Exact(exponent, LOGE2_F, f32(num / den));
+}
+
+/** numpy float32 `np.logaddexp(x, y)`: npy_logaddexpf, with libm expf / log1pf. */
+export function logaddexpF32(x: number, y: number): number {
+  if (x === y) return f32(x + LOGE2_F);
+  const tmp = f32(x - y);
+  if (tmp > 0) return f32(x + f32(Math.log1p(f32(Math.exp(-tmp)))));
+  if (tmp <= 0) return f32(y + f32(Math.log1p(f32(Math.exp(tmp)))));
+  return tmp;
+}

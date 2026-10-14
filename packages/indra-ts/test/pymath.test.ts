@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { median, pyRound, roundHalfEven, meanF32, medianF32, pairwiseSumF32 } from '../src';
+import { createHash } from 'node:crypto';
+import {
+  fmaF32Exact,
+  meanF32,
+  median,
+  medianF32,
+  npExpF32,
+  npLogF32,
+  pairwiseSumF32,
+  pyRound,
+  roundHalfEven,
+} from '../src';
 
 describe('Python/numpy numerics', () => {
   it("round() is banker's rounding", () => {
@@ -55,5 +66,34 @@ describe('numpy float32 reductions', () => {
     const block: number[] = [];
     for (let r = 0; r < 37; r++) for (let c = 0; c < 10; c++) block.push(a[r * 300 + c]!);
     expect(medianF32(block)).toBe(260.7588806152344);
+  });
+});
+
+describe('numpy float32 SIMD exp and log', () => {
+  const sha = (a: Float32Array) => createHash('sha256').update(a).digest('hex');
+  it('np.log over 1e6 positive float32 bit patterns (denormals included) is bit-exact', () => {
+    const out = new Float32Array(1_000_000);
+    const bits = new Uint32Array(1);
+    const val = new Float32Array(bits.buffer);
+    for (let k = 0; k < 1_000_000; k++) {
+      bits[0] = 1 + k * 2129;
+      out[k] = npLogF32(val[0]!);
+    }
+    expect(sha(out)).toBe('7d5fcd43eb84e0746b5c5c9a2f57e190869e8b21b761ecbc29882e1c437412ef');
+  });
+  it('np.exp over [-110, 90) in 2e-4 steps (underflow and overflow included) is bit-exact', () => {
+    const out = new Float32Array(1_000_000);
+    const step = Math.fround(0.0002);
+    for (let i = 0; i < 1_000_000; i++)
+      out[i] = npExpF32(Math.fround(-110 + Math.fround(i * step)));
+    expect(sha(out)).toBe('0ae2b4d4a8c40f8cf50be91c8464d42da03bab852c5d11439d316a34eaf4eb5d');
+  });
+  it('fmaF32Exact rounds once', () => {
+    // (1 + 2^-12)^2 = 1 + 2^-11 + 2^-24 is a float32 midpoint; the tiny addend
+    // (lost in the float64 sum) decides the side.
+    const a = 1 + 2 ** -12;
+    expect(fmaF32Exact(a, a, 2 ** -60)).toBe(1 + 2 ** -11 + 2 ** -23);
+    expect(fmaF32Exact(a, a, -(2 ** -60))).toBe(1 + 2 ** -11);
+    expect(Math.fround(a * a + 2 ** -60)).toBe(1 + 2 ** -11); // the naive double rounding
   });
 });

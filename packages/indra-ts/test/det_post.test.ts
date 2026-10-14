@@ -29,11 +29,7 @@ describe('decode', () => {
         const out = loadArray(c.dir, run.outputs.out!);
         const [, , h, w] = out.shape as [number, number, number, number];
         const got = decode(out.data as Float32Array, h, w);
-        const want = at[k]!.boxes;
-        // Coordinates are exact. The score (unused downstream) goes through numpy's
-        // SIMD float32 exp, which is not correctly rounded: last-bit differences.
-        expect(got.map((b) => b.slice(0, 4))).toEqual(want.map((b) => b.slice(0, 4)));
-        got.forEach((b, i) => expect(b[4]).toBeCloseTo(want[i]![4]!, 6));
+        expect(got).toEqual(at[k]!.boxes);
       });
     },
   );
