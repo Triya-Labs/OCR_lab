@@ -31,7 +31,8 @@ function useHashRoute(): string {
 }
 
 const REQUIRED = PACKS.filter((p) => !p.optional);
-const RUNTIME = PACKS.filter((p) => p.origin === 'static');
+// The runtimes the viewer needs (PDFium, ONNX Runtime); optional static packs (Tesseract) are extras.
+const RUNTIME = PACKS.filter((p) => p.origin === 'static' && !p.optional);
 
 export function App() {
   const route = useHashRoute();
