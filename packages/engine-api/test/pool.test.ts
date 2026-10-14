@@ -29,18 +29,22 @@ interface FakeOpts {
   crash?: Set<number>;
   /** ignore cancel (a hung stage) */
   stubborn?: boolean;
+  /** ms to open the document, per worker (in creation order) */
+  openMs?: (worker: number) => number;
 }
 
 /** A fake page worker: async pages with per-page delays, cooperative cancel, crashes. */
 function fakeFactory(o: FakeOpts = {}) {
   const log = { created: 0, terminated: 0, opened: 0, processed: [] as number[] };
   const factory = (): PageWorker => {
-    log.created++;
+    const id = log.created++;
     let cancelled = false;
     let dead = false;
     return {
       async open() {
         log.opened++;
+        const ms = o.openMs?.(id) ?? 0;
+        if (ms) await new Promise((r) => setTimeout(r, ms));
       },
       process(i, onProgress) {
         if (dead) return Promise.reject(new Error('worker is dead'));
@@ -180,6 +184,25 @@ describe('PagePool', () => {
       null,
       null,
     ]);
+  });
+});
+
+describe('PagePool, slow opens', () => {
+  it('a worker that opens after the queue drained processes nothing', async () => {
+    const { factory, log } = fakeFactory({ openMs: (w) => (w === 0 ? 0 : 60) });
+    const pool = new PagePool(factory, { size: 3 });
+    const r = await pool.run(doc(4));
+    expect(r.done).toBe(4);
+    expect(log.processed.sort()).toEqual([0, 1, 2, 3]);
+    expect(Object.keys(r.pages)).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('starts no more workers than there are pages', async () => {
+    const { factory, log } = fakeFactory();
+    const pool = new PagePool(factory, { size: 4 });
+    const r = await pool.run({ ...doc(5), pages: [3] });
+    expect(r.done).toBe(1);
+    expect(log.created).toBe(1);
   });
 });
 

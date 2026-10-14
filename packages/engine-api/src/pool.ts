@@ -153,6 +153,8 @@ export class PagePool {
           }
         }
         if (aborted) return;
+        // Another worker may have taken the last pages while this one was opening.
+        if (!queue.length) return;
         const index = queue.shift()!;
         const page = this.guard(
           slot,
@@ -173,7 +175,7 @@ export class PagePool {
 
     try {
       if (aborted) result.cancelled = true;
-      else await Promise.all(this.slots.map(loop));
+      else await Promise.all(this.slots.slice(0, Math.max(1, order.length)).map(loop));
     } finally {
       signal?.removeEventListener('abort', abortListener);
       this.running = false;
