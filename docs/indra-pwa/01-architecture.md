@@ -246,7 +246,9 @@ Details and the one-time dashboard setup are in
 wrangler.jsonc (repo root; one Worker "ocr-lab", deployed by Cloudflare Workers Builds)
   assets:  apps/web/dist  (app shell, ≤25 MiB per file; headers from apps/web/public/_headers)
   binding: PACKS → R2 bucket "indra-lab-packs"
-  run_worker_first: /packs/*
+  run_worker_first: /packs/*, /share
+    POST /share (no service worker yet) → 303 /?share=unavailable, body never read
+                                    (the service worker answers the share target in the browser)
     GET|HEAD /packs/manifest.json → manifest from packages/packs (Cache-Control: no-cache)
     GET|HEAD /packs/<key>         → R2 (Range, If-None-Match); on a miss, pull through from the
                                     pinned upstream (HF commit URL), with R2 verifying the sha256

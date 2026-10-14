@@ -51,7 +51,8 @@ test('offline flow: install once, then read a PDF with the network off', async (
     );
 
   // Overlays on the scanned page (page 2: OCR).
-  await page.getByRole('button', { name: 'Show page 2' }).click();
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(page.getByTestId('page-num')).toHaveText('2/3');
   await expect(page.getByTestId('page-badge')).toContainText('OCR');
   const overlay = page.getByTestId('page-overlay');
   const g = goldenFinal('multipage-mixed', 'auto', 1) as unknown as { blocks: unknown[] };

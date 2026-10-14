@@ -728,3 +728,63 @@ table.lines td.low {
   border-radius: 6px;
   padding: 6px 10px;
 }
+
+/* S7: phones and narrow windows: the page scrolls as one column. */
+.statusbar {
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+@media (max-width: 900px) {
+  .app {
+    height: auto;
+    min-height: 100%;
+  }
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .viewer-pane {
+    overflow: visible;
+  }
+  .viewer {
+    height: 70vh;
+    flex: none;
+    padding: 12px;
+  }
+  .results {
+    overflow: visible;
+    min-height: 40vh;
+  }
+  .tab-body {
+    overflow: visible;
+  }
+  .topbar {
+    padding: 6px 10px;
+  }
+  .file-chip {
+    max-width: 100%;
+  }
+  .statusbar {
+    position: sticky;
+    bottom: 0;
+  }
+  .statusbar > span:not(.run-status):not([data-testid='pool-shape']):not([data-testid='engine']) {
+    display: none;
+  }
+  pre.md,
+  .preview {
+    overflow-wrap: anywhere;
+  }
+  .preview table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+.page-num {
+  border: 1px solid var(--border);
+  border-left: none;
+  border-right: none;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}

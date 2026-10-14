@@ -21,7 +21,11 @@ TypeScript (`packages/indra-ts`) on onnxruntime-web, and every fixture page in
 markdown). S5 added the PDF text-layer path: the `auto` and `text` modes also
 reproduce the Python output on every fixture. S6 runs it in the browser: a pool
 of page workers streams results page by page, with cancellation, and a 30-page
-document gives the same markdown as Python. Next is S7: the full UI.
+document gives the same markdown as Python. S7 made it a usable offline
+prototype: options and page range, a viewer with Indra's overlays and
+block-to-output highlighting, result tabs (preview, markdown, Indra JSONL,
+text, lines, timings), the share target, opt-in history, and one worker per
+core by default. Next is S8: the output formats.
 
 ```bash
 pnpm install

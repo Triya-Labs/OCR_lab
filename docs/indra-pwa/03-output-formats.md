@@ -105,7 +105,7 @@ Datalab's.
 | Format | Content | Matches |
 |---|---|---|
 | **Indra JSONL** (`.jsonl`) | One object per page: `lines` (`box`, `text`, `conf`), `blocks`, `markdown`, `text`, `source`, `rotation`, `skew`, `timings`, `note` | `indra-ocr --format json`, field for field. This makes it diffable against the Python CLI, and the parity suite uses it |
-| **Plain text** (`.txt`) | `page.text` (one detected line per line, reading order), pages separated by `\f` | `indra-ocr --format text` |
+| **Plain text** (`.txt`) | `page.text` (one detected line per line, reading order), pages separated by a blank line | `indra-ocr --format text` |
 
 ## 3. Document formats (popular with PDF users)
 

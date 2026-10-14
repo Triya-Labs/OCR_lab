@@ -181,6 +181,7 @@ export function App() {
           doc={doc}
           engine={engine}
           page={page}
+          onPage={setPage}
           result={active?.run.pages[page] ?? null}
           stage={pageStates[page] ?? null}
           selected={sel?.page === page ? sel.block : null}

@@ -1,4 +1,5 @@
 // Stage S6 acceptance: the page-worker pool in the browser.
+import { WORKER_MB } from '../packages/engine-api/src/sizing';
 import { expect, test, type Page } from '@playwright/test';
 import { buildLongDoc, LONG_PAGES } from './long-doc';
 import { controlledBySW, CORE, goldenFinal, installPacks, openPdf } from './helpers';
@@ -92,11 +93,13 @@ test('memory stays bounded over 3 consecutive documents', async ({ page }) => {
   const MB = 2 ** 20;
   const totals: number[] = [];
   let peak = 0;
+  let workers = 0;
   for (let k = 0; k < 3; k++) {
     await run(page);
     await expect(status(page)).toHaveAttribute('data-status', 'done', { timeout: 240_000 });
     const w = await perWorker();
     expect(w.length).toBeGreaterThan(0);
+    workers = Math.max(workers, w.length);
     totals.push(w.reduce((a, b) => a + b, 0));
     peak = Math.max(peak, ...w);
   }
@@ -104,9 +107,12 @@ test('memory stays bounded over 3 consecutive documents', async ({ page }) => {
     `page-worker WASM memory after each document (MB): ${totals.map((b) => (b / MB).toFixed(0)).join(', ')}; ` +
       `largest worker ${(peak / MB).toFixed(0)} MB`,
   );
-  // A worker grows to what its largest page needed (which worker gets the big
-  // scans varies), then stays there until it is recycled: a ceiling per worker,
-  // and no growth once every worker has seen the document.
-  expect(peak).toBeLessThan(400 * MB);
-  expect(totals[2]!).toBeLessThanOrEqual(Math.max(totals[0]!, totals[1]!) * 1.1);
+  // A worker grows to what its largest page needed, then stays there until it is
+  // recycled. Which worker meets the big scans varies (with one worker per core
+  // a worker reads ~7 of the 30 pages per document, so it may first meet its
+  // largest page in the third run): the bound is per worker, the memory guard's
+  // ~280 MB (WORKER_MB) with some slack, and the total within workers × that.
+  const ceiling = WORKER_MB * 1.15 * MB;
+  expect(peak).toBeLessThan(ceiling);
+  expect(Math.max(...totals)).toBeLessThan(workers * ceiling);
 });

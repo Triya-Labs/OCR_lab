@@ -13,6 +13,7 @@ interface Props {
   doc: DocState;
   engine: EngineState;
   page: number;
+  onPage: (i: number) => void;
   /** The page's OCR result, once it is done. */
   result: PageResult | null;
   /** The page's stage while it is being read ('queued', 'det', ...). */
@@ -44,6 +45,7 @@ export function DocumentPane({
   doc,
   engine,
   page,
+  onPage,
   result,
   stage,
   selected,
@@ -111,6 +113,25 @@ export function DocumentPane({
     <section className="viewer-pane" aria-label="Document">
       {open && (
         <div className="viewer-bar">
+          <div className="zoom" role="group" aria-label="Page">
+            <button
+              disabled={page <= 0}
+              onClick={() => onPage(page - 1)}
+              aria-label="Previous page"
+            >
+              ‹
+            </button>
+            <span className="page-num" data-testid="page-num">
+              {page + 1}/{doc.pageCount}
+            </span>
+            <button
+              disabled={page >= doc.pageCount - 1}
+              onClick={() => onPage(page + 1)}
+              aria-label="Next page"
+            >
+              ›
+            </button>
+          </div>
           <div className="zoom" role="group" aria-label="Zoom">
             <button
               disabled={zi <= 0}

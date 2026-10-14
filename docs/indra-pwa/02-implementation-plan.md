@@ -271,8 +271,8 @@ across 3 consecutive documents.
 
 **Found**: page-parallel workers beat ORT threads (1.75x on 4 cores), but a
 worker holds up to ~280 MB of WASM memory after 30 pages, not the 120 MB the §5
-guard assumes; the default shape stays as specified until the guard is updated
-(S7 pool settings or S9). ONNX Runtime's thread workers load the page worker's
+guard assumes. S7 updated the guard (280 MB per worker, half the device memory)
+and made one single-threaded worker per core the default. ONNX Runtime's thread workers load the page worker's
 own bundle (harmless; they are told apart for memory accounting).
 
 **Session prompt** (used): [next-session-S6.md](next-session-S6.md). Short form:
@@ -280,7 +280,7 @@ own bundle (harmless; they are told apart for memory accounting).
 
 ---
 
-## S7: PWA UI (first usable offline prototype)
+## S7: PWA UI (first usable offline prototype) ✅ (done)
 
 **Deliverables**
 - Open PDF (picker, drag-drop, file handler, share target), password prompt.
@@ -301,8 +301,65 @@ packs, going offline (DevTools) and reloading lets you process a fixture PDF
 end to end. Verified on Chrome desktop + Android Chrome + iOS Safari (manual
 checklist in `lab/bench/devices.md`).
 
-**Session prompt**: the full, self-contained one is in
-[next-session-S7.md](next-session-S7.md). Short form:
+**Delivered**
+- Pool default, speed first (the user's call after the S6 measurements): one
+  single-threaded worker per core (max 8), the memory guard at ~280 MB per
+  worker within half the reported device memory. Settings can fix the shape
+  (workers, threads per worker), saved in the browser and applied at the next
+  run; `?workers=N&threads=M` still wins for the lab.
+- Options bar: mode, dpi, Chinese, math (disabled until S9), headers/footers,
+  PDF order, image OCR, page range (`1-3, 5`); Run/Cancel. Status bar: pages
+  done, pages/s, ETA, pool shape.
+- Viewer: page navigation, zoom, the page drawn as Indra read it (turned by its
+  rotation) with SVG overlays in render pixels: blocks with labels in Indra's
+  viewer colours, lines, reading order, low-confidence lines (conf < 0.8);
+  thumbnails with each page's state; a page badge (source, turn, deskew, time).
+- Block ⇄ output cross-highlighting: the port gains a lab-only per-block
+  markdown (the parts `pageMarkdown` joins; the page markdown is unchanged), so
+  a block on the page and its output select each other; the Lines tab selects a
+  line's block.
+- Result tabs: Preview (own renderer: everything escaped except allowlisted
+  table markup), Markdown, JSON (Indra JSONL, field for field), Text, Lines
+  (with conf), Timings (with means); copy and local download. HTML and Chunks
+  wait for S8.
+- Open PDF: picker, drag and drop, file handler, and the **share target**: the
+  service worker answers `POST /share`, hands the PDF to the page through a
+  same-origin cache and redirects; without a service worker the edge only
+  redirects (it never reads the body).
+- Settings: packs (install, resume, remove), storage used, persistence (with
+  "Ask again"), engine check, pool shape, history.
+- History (opt-in, IndexedDB): results and options only, never the PDF; show,
+  delete, clear; a saved run is drawn on its PDF once that PDF is open.
+- Phone layout: one scrolling column, compact status bar.
+
+**Verified** (Playwright, Chromium)
+- The acceptance flow (`e2e/offline-flow.spec.ts`): cold visit, install the
+  packs, go offline, reload, open and read `multipage-mixed.pdf`: every page's
+  markdown equals the Python reference, overlays drawn.
+- `viewer.spec.ts`: `scan-rot90` drawn turned with its blocks; block ⇄ output
+  highlighting both ways; overlay toggles; Lines; a page range runs only its
+  pages, and their Indra JSONL and text match the golden pages.
+- `share-history.spec.ts`: a multipart POST to `/share` is answered by the
+  service worker and opens the PDF; history off by default, stored runs hold no
+  PDF bytes, show and clear work. `shell.spec.ts`: the edge `/share` fallback.
+- Unit: the markdown renderer against injection, the page range parser, the
+  native outputs, the pool fixes.
+
+**Found**: a pool bug from S6: a worker that finished opening the document
+after the others had drained the queue processed page `undefined` and counted
+it as done (seen as "2/1 pages"); fixed, and a run no longer starts more
+workers than it has pages. With one worker per core a worker reads only ~7 of
+the 30 pages per document and may first meet its largest page in a later run,
+so the S6 memory test now bounds each worker (~280 MB guard + 15%) rather than
+comparing totals between documents (seen: 655, 889, 894 MB over 3 documents on
+4 workers, largest worker 277 MB). The plain-text output follows the Python CLI (pages
+joined by a blank line), not the `\f` the format doc first said.
+
+**Not done here**: the real-device checklist (`lab/bench/devices.md`) needs
+devices; there are no deploy credentials in this environment, so the preview
+deployment is left to Workers Builds.
+
+**Session prompt** (used): [next-session-S7.md](next-session-S7.md). Short form:
 > Read the docs. Do Stage S7: build the UI described in architecture §8 on top of the S6 runtime, including the offline install flow and the About/Licenses page required by the model license. Add Playwright tests for the offline flow. Deploy to the preview environment if credentials exist.
 
 ---
@@ -319,7 +376,8 @@ a Noto subset for other scripts), DOCX (lazy `docx` chunk), CSV/XLSX per table.
 selectable/searchable in Chrome's and Acrobat's viewers, and `pdftotext`
 recovers the text). Exports work offline.
 
-**Session prompt**
+**Session prompt**: the full, self-contained one is in
+[next-session-S8.md](next-session-S8.md). Short form:
 > Read `docs/indra-pwa/03-output-formats.md` and the others. Do Stage S8a (then S8b if time allows): implement `packages/formats` exporters as pure functions of `DocumentResult`, wire them into the Export menu and result tabs, with snapshot tests on the fixtures.
 
 ---
