@@ -1,12 +1,16 @@
 # Benchmarks
 
+`pnpm bench --config <ocr|auto|...>` writes `<config>-node-wasm1.json`;
+`tools/reference/.venv/bin/python -I lab/bench/python_ref.py --mode <ocr|auto>`
+writes `<mode>-python-native.json` (same pages, same machine).
+
 ## S4: OCR path, Node + onnxruntime-web (WASM, 1 thread)
 
 `pnpm bench` (`packages/indra-ts/parity/bench.ts`) runs `mode=ocr` over the 27
 fixture pages with the core models: one warm-up per document, then 3 runs; per
 page the median of each stage. `lab/bench/python_ref.py` times the pinned Python
 indra-ocr 0.3.1 (native onnxruntime 1.30.0, 1 thread) on the same pages and the
-same machine. Raw data: `s4-node-wasm1.json`, `s4-python-native.json`.
+same machine. Raw data: `ocr-node-wasm1.json`, `ocr-python-native.json`.
 
 Machine: cloud sandbox VM, Intel Xeon @ 2.80 GHz (4 vCPU, AVX-512), Node
 22.22.0, onnxruntime-web 1.30.0 SIMD (single-threaded), Python 3.13.16. Both
@@ -92,3 +96,56 @@ markdown).
 - Reading order and markdown (`assemble`, 6 ms/page) are negligible.
 - Under Vitest the same code is slower (module transform; see port map §7):
   benchmark with `pnpm bench`, which runs the TypeScript directly in Node.
+
+## S5: auto mode (text layer where sound, OCR elsewhere)
+
+Same setup, `mode=auto` over the 28 pages that have an `auto` golden config
+(`pnpm bench --config auto`, `python_ref.py --mode auto`). Raw data:
+`auto-node-wasm1.json`, `auto-python-native.json`. `text` is the text-layer
+read and its checks (72-dpi render, ink check); pages without `upright` time
+were read from their text layer.
+
+| page | render | text | upright | det | rec | order | **total TS** | total Python | ratio |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| digital-article/p0 | 13 | 18 | 0 | 297 | 0 | 8 | **335** | 117 | 2.9x |
+| digital-two-column/p0 | 8 | 13 | 0 | 277 | 0 | 10 | **308** | 117 | 2.6x |
+| digital-two-column/p1 | 5 | 5 | 0 | 334 | 0 | 7 | **351** | 108 | 3.2x |
+| digital-tables/p0 | 6 | 5 | 0 | 324 | 0 | 11 | **346** | 108 | 3.2x |
+| digital-rotated/p0 | 4 | 3 | 700 | 261 | 247 | 4 | **1219** | 287 | 4.2x |
+| digital-rotated/p1 | 4 | 3 | 0 | 376 | 0 | 3 | **386** | 93 | 4.1x |
+| digital-rotated/p2 | 2 | 2 | 195 | 267 | 0 | 0 | **466** | 93 | 5.0x |
+| digital-cropbox/p0 | 2 | 3 | 0 | 312 | 0 | 2 | **319** | 93 | 3.4x |
+| digital-multiscript/p0 | 5 | 5 | 0 | 292 | 0 | 4 | **305** | 95 | 3.2x |
+| scan-article/p0 | 79 | 28 | 652 | 307 | 713 | 6 | **1785** | 512 | 3.5x |
+| scan-rot180/p0 | 82 | 30 | 686 | 280 | 717 | 8 | **1803** | 490 | 3.7x |
+| scan-rot90/p0 | 89 | 30 | 905 | 366 | 404 | 10 | **1803** | 316 | 5.7x |
+| scan-skew/p0 | 92 | 40 | 853 | 283 | 775 | 6 | **2048** | 484 | 4.2x |
+| scan-tiny-text/p0 | 108 | 70 | 729 | 1117 | 1675 | 5 | **3704** | 1180 | 3.1x |
+| scan-multiscript/p0 | 79 | 27 | 774 | 293 | 117 | 2 | **1293** | 237 | 5.5x |
+| scan-chinese/p0 | 85 | 28 | 660 | 283 | 119 | 3 | **1178** | 319 | 3.7x |
+| ocr-layer/p0 | 100 | 28 | 679 | 282 | 889 | 6 | **1983** | 489 | 4.1x |
+| broken-font-map/p0 | 106 | 36 | 662 | 328 | 759 | 6 | **1896** | 562 | 3.4x |
+| hybrid-image-text/p0 | 13 | 7 | 0 | 264 | 35 | 3 | **323** | 152 | 2.1x |
+| blank-and-image/p0 | 2 | 0 | 138 | 253 | 0 | 0 | **393** | 120 | 3.3x |
+| blank-and-image/p1 | 21 | 6 | 625 | 258 | 0 | 0 | **909** | 149 | 6.1x |
+| encrypted/p0 | 8 | 11 | 0 | 269 | 0 | 5 | **294** | 115 | 2.6x |
+| form/p0 | 3 | 2 | 0 | 256 | 0 | 2 | **262** | 80 | 3.3x |
+| huge-page/p0 | 178 | 14 | 0 | 1326 | 0 | 2 | **1521** | 229 | 6.7x |
+| math/p0 | 3 | 3 | 0 | 305 | 0 | 3 | **314** | 87 | 3.6x |
+| multipage-mixed/p0 | 8 | 11 | 0 | 271 | 0 | 6 | **296** | 95 | 3.1x |
+| multipage-mixed/p1 | 103 | 29 | 692 | 272 | 887 | 9 | **1992** | 574 | 3.5x |
+| multipage-mixed/p2 | 5 | 5 | 0 | 303 | 0 | 9 | **323** | 91 | 3.5x |
+| **all 28 pages** | 1212 | 461 | 8949 | 10054 | 7336 | 142 | **28155** | 7395 | 3.8x |
+
+### Reading
+
+- **Text-layer pages meet the 400 ms digital-page budget** (architecture §10):
+  median 321 ms over the 14 pages read from their text layer (Python 102 ms).
+  The detector is almost all of it (~280 ms: `det_run` plus the full-page
+  INTER_AREA resize and decoding); reading and checking the text layer takes
+  ~5–15 ms. `huge-page` (100 MP, read from its text layer) is the exception at
+  1.5 s, the resize of the 100 MP render being most of its detector time.
+- OCR pages in auto mode cost what they cost in ocr mode (median 1.79 s, Python
+  0.40 s), plus the ~30 ms text-layer check that rejected their layer.
+- Overall 28.2 s for 28 pages, 3.8x the native Python time (7.4 s).
+

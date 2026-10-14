@@ -15,6 +15,7 @@ import {
   decodeBlocksOrder,
   lineFeatures,
   orderXycut,
+  pdfOrderCoherent,
   pyRoundTo,
   unrotateBox,
   Vocab,
@@ -155,7 +156,7 @@ async function checkFinal(c: PageCase, final: FinalPage, furniture: boolean): Pr
       expect(w).toEqual(ro.wh);
       return recorded(c, ro);
     },
-    { contentOrder: !!runs, pdfOrderCoherent: () => final.note.includes('order=pdf') },
+    { contentOrder: !!runs, pdfOrderCoherent },
   );
   const up = steps<{ k: number; skew: number }>(c.page, 'upright')[0];
   const skew = up?.skew ?? 0;

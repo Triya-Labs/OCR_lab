@@ -18,7 +18,8 @@ the pinned Python reference (exact renders and text layers, 0 token-id
 mismatches, bit-exact image ops). S4 is done too: Indra's OCR path runs in
 TypeScript (`packages/indra-ts`) on onnxruntime-web, and every fixture page in
 `mode=ocr` reproduces the Python output (identical boxes, text, blocks and
-markdown). Next is S5: the PDF text-layer path and the `auto`/`text` modes.
+markdown). S5 added the PDF text-layer path: the `auto` and `text` modes also
+reproduce the Python output on every fixture. Next is S6: the worker pool.
 
 ```bash
 pnpm install

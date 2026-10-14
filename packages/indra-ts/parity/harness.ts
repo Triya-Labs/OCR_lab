@@ -1,10 +1,8 @@
-// Node harness for the end-to-end parity runs (S4: mode=ocr): renders each
-// fixture page with packages/pdfium, runs the TypeScript pipeline on
-// onnxruntime-web (WASM, single-threaded) and writes pages in the golden format
-// (tools/reference/README.md), so tools/reference/compare.py or score.ts can score them.
-//
-// The OCR-mode page driver below mirrors indra_ocr.document.Converter.pdf_page
-// for mode="ocr" only; S5 replaces it with the ported document.ts.
+// Node harness for the end-to-end parity runs: converts each fixture with the
+// TypeScript Converter (document.ts) on packages/pdfium and onnxruntime-web
+// (WASM, single-threaded), and writes documents and pages in the golden format
+// (tools/reference/README.md), so tools/reference/compare.py or score.ts can
+// score them. Every golden config except the math ones (S9) is covered.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,10 +11,13 @@ import { fixtureBytes, fixtures, modelBytes } from '@ocr-lab/golden';
 import { configureOrt, ort, Session } from '@ocr-lab/ort';
 import { Pdfium } from '@ocr-lab/pdfium';
 import {
+  Converter,
+  InputError,
   OrtOCR,
   pageText,
   Vocab,
   type InTensor,
+  type Mode,
   type OcrMeta,
   type OcrSession,
   type Page,
@@ -26,14 +27,23 @@ const require = createRequire(import.meta.url);
 const fromPdfium = createRequire(require.resolve('@ocr-lab/pdfium'));
 const fromOrt = createRequire(require.resolve('@ocr-lab/ort'));
 
-/** The configs this harness runs (tools/reference/make_golden.py CONFIGS, OCR mode). */
-export const OCR_CONFIGS: Record<string, { models: 'core' | 'cjk'; mode: 'ocr' }> = {
-  ocr: { models: 'core', mode: 'ocr' },
-  'ocr-cjk': { models: 'cjk', mode: 'ocr' },
-};
+export interface Config {
+  models: 'core' | 'cjk';
+  mode: Mode;
+  furniture?: boolean;
+  no_password?: boolean;
+}
 
-const DPI = 200.0;
-const MAX_PAGE_PIXELS = 100e6;
+/** The configs this harness runs: tools/reference/make_golden.py CONFIGS without math (S9). */
+export const CONFIGS: Record<string, Config> = {
+  auto: { models: 'core', mode: 'auto' },
+  ocr: { models: 'core', mode: 'ocr' },
+  text: { models: 'core', mode: 'text' },
+  'auto-furniture': { models: 'core', mode: 'auto', furniture: true },
+  'auto-cjk': { models: 'cjk', mode: 'auto' },
+  'ocr-cjk': { models: 'cjk', mode: 'ocr' },
+  'auto-nopass': { models: 'core', mode: 'auto', no_password: true },
+};
 
 let pdfium: Promise<Pdfium> | undefined;
 export function loadPdfium(): Promise<Pdfium> {
@@ -63,10 +73,10 @@ function session(name: string): Promise<Session> {
   return s;
 }
 
-/** An OrtOCR for a model set, like indra_ocr.load(threads=1). */
 let ortWasm: Uint8Array | undefined;
 
-export async function loadOcr(models: 'core' | 'cjk'): Promise<OrtOCR> {
+/** An OrtOCR for a model set, like indra_ocr.load(threads=1). */
+export async function loadOcr(models: 'core' | 'cjk', furniture = false): Promise<OrtOCR> {
   ortWasm ??= readFileSync(fromOrt.resolve('onnxruntime-web/ort-wasm-simd-threaded.wasm'));
   configureOrt({ wasmBinary: ortWasm, numThreads: 1 });
   const meta = JSON.parse(new TextDecoder().decode(modelBytes('meta.json'))) as OcrMeta;
@@ -76,10 +86,15 @@ export async function loadOcr(models: 'core' | 'cjk'): Promise<OrtOCR> {
       (n, i) => (i < 4 || cjk ? session(n).then(adapt) : Promise.resolve(null)),
     ),
   );
-  return new OrtOCR({ det: det!, rec: rec!, order, orient, script, recCjk }, meta, {
-    vocab: Vocab.fromJson(meta.vocab),
-    vocabCjk: cjk && meta.vocab_cjk ? Vocab.fromJson(meta.vocab_cjk) : null,
-  });
+  return new OrtOCR(
+    { det: det!, rec: rec!, order, orient, script, recCjk },
+    meta,
+    {
+      vocab: Vocab.fromJson(meta.vocab),
+      vocabCjk: cjk && meta.vocab_cjk ? Vocab.fromJson(meta.vocab_cjk) : null,
+    },
+    { furniture },
+  );
 }
 
 /** A page as `indra-ocr --format json` writes it (minus file and timing values), like make_golden.final_page. */
@@ -111,76 +126,49 @@ export function finalPage(i: number, p: Page): FinalPage {
   };
 }
 
-const errorPage = (e: unknown): Page => ({
-  lines: [],
-  timings: { total_ms: 0 },
-  markdown: '',
-  source: 'error',
-  note: `${e instanceof Error ? e.name : 'Error'}: ${e instanceof Error ? e.message : String(e)}`,
-  blocks: [],
-  rotation: 0,
-  skew: 0,
-});
-
-/** Converter.page_scale: the set dpi, lowered for pages past MAX_PAGE_PIXELS. */
-export function pageScale(w: number, h: number): number {
-  return Math.min(DPI / 72.0, (MAX_PAGE_PIXELS / Math.max(w * h, 1.0)) ** 0.5);
-}
-
 export interface DocResult {
   document: Record<string, unknown>;
   pages: FinalPage[];
-  /** ms per page: render + the pipeline stages (OrtOCR.stageMs deltas). */
+  /** Per page: indra-ocr's timings (render_ms, text_ms, orient_ms, ...) and the OrtOCR stage deltas (ms). */
+  timings: Record<string, number>[];
   stages: Record<string, number>[];
 }
 
-/** One fixture in mode=ocr (Converter.convert -> pdf_page, mode="ocr"). */
-export async function ocrFixture(fixture: string, config: string, ocr: OrtOCR): Promise<DocResult> {
+/** One fixture under a config (Converter.convert, like make_golden.run_one). */
+export async function runFixture(fixture: string, config: string, ocr: OrtOCR): Promise<DocResult> {
   const fx = fixtures().find((f) => f.name === fixture)!;
-  const password = fx.password ?? null;
+  const cfg = CONFIGS[config]!;
+  const password = cfg.no_password ? null : (fx.password ?? null);
   const document: Record<string, unknown> = {
     fixture,
     config,
-    options: OCR_CONFIGS[config],
+    options: { ...cfg },
     password,
     pdf_sha256: fx.sha256,
   };
+  const conv = new Converter(ocr, { mode: cfg.mode });
   const pages: FinalPage[] = [];
+  const timings: Record<string, number>[] = [];
   const stages: Record<string, number>[] = [];
-  const doc = (await loadPdfium()).open(fixtureBytes(fixture), password);
+  let before = { ...ocr.stageMs };
   try {
-    for (let i = 0; i < doc.pageCount; i++) {
-      const before = { ...ocr.stageMs };
-      const t: Record<string, number> = {};
-      let out: Page;
-      try {
-        const page = doc.page(i);
-        try {
-          const [w, h] = page.size();
-          let t0 = performance.now();
-          const gray = page.renderGray(pageScale(w, h));
-          t.render_ms = performance.now() - t0;
-          out = await ocr.ocr(gray, true);
-          out.timings = { ...t, ...out.timings };
-          delete out.timings.total_ms;
-          out.timings.total_ms = Object.values(out.timings).reduce((a, b) => a + b, 0);
-          out.note = `mode=ocr; ${out.note}`;
-        } finally {
-          page.close();
-        }
-      } catch (e) {
-        out = errorPage(e);
-      }
-      pages.push(finalPage(i, out));
-      const st: Record<string, number> = { render: t.render_ms ?? 0 };
+    for await (const [i, page] of conv.convert(await loadPdfium(), fixtureBytes(fixture), {
+      name: fx.file,
+      password,
+    })) {
+      pages.push(finalPage(i, page));
+      timings.push({ ...page.timings });
+      const st: Record<string, number> = {};
       for (const [k, v] of Object.entries(ocr.stageMs)) st[k] = v - (before[k] ?? 0);
       stages.push(st);
+      before = { ...ocr.stageMs };
     }
-  } finally {
-    doc.close();
+  } catch (e) {
+    if (!(e instanceof InputError)) throw e;
+    document.error = { type: 'InputError', message: e.message };
   }
   document.pages = pages.length;
-  return { document, pages, stages };
+  return { document, pages, timings, stages };
 }
 
 /** Write `<out>/<fixture>/<config>/{document.json,page-<i>.json}` ({"final": ...} pages). */

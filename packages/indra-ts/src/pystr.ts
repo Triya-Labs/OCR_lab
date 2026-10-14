@@ -3,6 +3,8 @@
 // islower / isdecimal on every Unicode 15.1 code point; they differ only on
 // characters added in Unicode 16 (which Python 3.13 does not know).
 
+import { BIDI_L, BIDI_R_AL, CATEGORY_CN } from './unicode15';
+
 /** Code points of `s` (Python indexes strings by code point). */
 export function cps(s: string): string[] {
   return Array.from(s);
@@ -101,4 +103,55 @@ export function pyRoundTo(x: number, nd: number): number {
   const str = digits.toString().padStart(nd + 1, '0');
   const v = Number(`${str.slice(0, str.length - nd)}.${str.slice(str.length - nd) || '0'}`);
   return neg ? -v : v;
+}
+
+/** A set of code point ranges ("a-b,c" in hex), with binary-search lookup. */
+class RangeSet {
+  private readonly lo: Int32Array;
+  private readonly hi: Int32Array;
+  constructor(spec: string) {
+    const parts = spec.split(',');
+    this.lo = new Int32Array(parts.length);
+    this.hi = new Int32Array(parts.length);
+    parts.forEach((p, i) => {
+      const [a, b] = p.split('-');
+      this.lo[i] = parseInt(a!, 16);
+      this.hi[i] = parseInt(b ?? a!, 16);
+    });
+  }
+  has(cp: number): boolean {
+    let a = 0;
+    let b = this.lo.length - 1;
+    while (a <= b) {
+      const m = (a + b) >> 1;
+      if (cp < this.lo[m]!) b = m - 1;
+      else if (cp > this.hi[m]!) a = m + 1;
+      else return true;
+    }
+    return false;
+  }
+}
+
+let bidiL: RangeSet | undefined;
+let bidiR: RangeSet | undefined;
+let cn: RangeSet | undefined;
+
+/** unicodedata.bidirectional(c) reduced to the classes indra-ocr tests: 'R' (R or AL), 'L', or ''. */
+export function bidiClass(c: string): 'R' | 'L' | '' {
+  const cp = c.codePointAt(0)!;
+  if ((bidiR ??= new RangeSet(BIDI_R_AL)).has(cp)) return 'R';
+  if ((bidiL ??= new RangeSet(BIDI_L)).has(cp)) return 'L';
+  return '';
+}
+
+/**
+ * unicodedata.category(c) for the categories indra-ocr tests (Co, Cs, Cn, Cc),
+ * as Python 3.13 (Unicode 15.1) sees them; '' otherwise.
+ */
+export function controlCategory(c: string): 'Co' | 'Cs' | 'Cn' | 'Cc' | '' {
+  if (/^\p{Cc}$/u.test(c)) return 'Cc';
+  if (/^\p{Cs}$/u.test(c)) return 'Cs';
+  if (/^\p{Co}$/u.test(c)) return 'Co';
+  if ((cn ??= new RangeSet(CATEGORY_CN)).has(c.codePointAt(0)!)) return 'Cn';
+  return '';
 }

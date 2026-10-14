@@ -5,3 +5,4 @@ lab/spikes/
 docs/
 *.md
 tools/
+packages/indra-ts/src/unicode15.ts
