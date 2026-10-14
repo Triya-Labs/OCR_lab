@@ -8,9 +8,21 @@ name: Golden data
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['tools/**', 'packages/packs/src/packs.json', '.github/workflows/golden.yml']
+    paths:
+      [
+        'tools/**',
+        'packages/packs/src/packs.json',
+        'packages/indra-ts/src/unicode15.ts',
+        '.github/workflows/golden.yml',
+      ]
   pull_request:
-    paths: ['tools/**', 'packages/packs/src/packs.json', '.github/workflows/golden.yml']
+    paths:
+      [
+        'tools/**',
+        'packages/packs/src/packs.json',
+        'packages/indra-ts/src/unicode15.ts',
+        '.github/workflows/golden.yml',
+      ]
 
 jobs:
   golden:
@@ -30,6 +42,7 @@ jobs:
       - run: .venv/bin/python -I fetch_models.py
       - run: .venv/bin/python -I coverage.py --assert
       - run: .venv/bin/python -I compare.py golden --self-test
+      - run: .venv/bin/python -I unicode_tables.py --check
       - run: .venv/bin/python -I make_golden.py --out "$RUNNER_TEMP/golden"
       - run: .venv/bin/python -I compare.py "$RUNNER_TEMP/golden" --json "$RUNNER_TEMP/report.json"
       - uses: actions/upload-artifact@v4

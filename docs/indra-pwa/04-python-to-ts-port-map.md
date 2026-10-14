@@ -64,7 +64,7 @@ forms and an encrypted PDF.
 
 ## 4. Order of porting and the tests that gate each piece
 
-Status after S4: steps 1–6 are done (✅), each gated as listed; 7–8 are S5 and S9.
+Status after S5: steps 1–7 are done (✅), each gated as listed; 8 is S9.
 
 1. ✅ `imgops` → unit tests against cv2 dumps (random images + real page crops).
    Resize must be bit-exact for uint8, and CC labels identical.
@@ -78,8 +78,9 @@ Status after S4: steps 1–6 are done (✅), each gated as listed; 7–8 are S5 
    easy to make exact.
 6. ✅ `pipeline.__call__` end to end (OCR mode) → metric gates (§10 of the
    architecture doc): every page scores 1.0 (`pnpm parity`, `test/e2e.test.ts`).
-7. `textlayer` + `document` → digital fixtures: same trust verdict, `source`,
-   `note`, and markdown.
+7. ✅ `textlayer` + `document` → digital fixtures: same trust verdict, `source`,
+   `note`, and markdown. Every golden `textlayer` and `assign_runs` step is
+   exact, and every non-math config passes end to end with all scores 1.0.
 8. `math` → math fixtures (Stage 9).
 
 The golden fixtures come from `tools/reference/make_golden.py`, which wraps each
@@ -186,4 +187,22 @@ That took reproducing numpy's dtype rules, not just its formulas:
 - **Speed under Vitest.** Vitest's module transform turns each imported binding
   into a property read, so per-pixel loops calling an imported `f32` ran 3–4x
   slower in tests. Hot modules alias `Math.fround` locally.
+
+## 8. Findings (S5): the text-layer path
+
+- The text layer needed no new numerics: PDFium WASM already returns
+  pypdfium2's codes, angles and boxes (S3), and the page-to-frame transform is
+  plain float64. `assign_runs` compares float32 boxes with Python-float
+  character centres, which numpy does in float32 (the centre is rounded to
+  float32 first, as in §7).
+- **Unicode tables.** `unicodedata.bidirectional` has no JS regex equivalent,
+  and Python 3.13's `Cn` (Unicode 15.1) differs from Node 22's `\p{Cn}`
+  (Unicode 16 assigns about 5,000 more code points, e.g. U+0897). Both come from
+  `tools/reference/unicode_tables.py`, which writes `src/unicode15.ts` from the
+  reference's own `unicodedata` (CI checks it with `--check`).
+- `f"{x:.0%}"` in the verdict reasons rounds `x * 100` half to even, like
+  `round()` (`pystr.pyRoundTo`).
+- PDFs reach the port through structural interfaces (`PageLike`, `DocLike`,
+  `PdfOpener` in `textlayer.ts` / `document.ts`) that `packages/pdfium`
+  satisfies, so `packages/indra-ts` depends on neither PDFium nor onnxruntime.
 

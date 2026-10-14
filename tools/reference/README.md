@@ -23,6 +23,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 | `make_golden.py` | the recorder: wraps indra-ocr's functions and ONNX sessions (the computation is untouched) |
 | `coverage.py` | which branches the golden data exercises; `--assert` fails if a required one is missing |
 | `compare.py` | parity scorer (char agreement, box IoU, block labels, markdown, exact source/rotation/note) |
+| `unicode_tables.py` | writes `packages/indra-ts/src/unicode15.ts` (bidi classes, unassigned code points) from this Python's `unicodedata`; `--check` verifies it |
 
 ## Golden data format
 

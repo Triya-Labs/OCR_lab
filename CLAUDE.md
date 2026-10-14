@@ -16,9 +16,12 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `packages/indra-ts`: the TypeScript port of indra-ocr (DOM-free; `src` is
   type-checked without the DOM lib). `imgops.ts` is bit-exact with OpenCV 5.0.0;
   `pymath.ts`/`pystr.ts` reproduce numpy and Python semantics (float32 pairwise
-  sums, numpy's SIMD exp/log, str predicates, round). `pipeline.ts` is `OrtOCR`
-  on an injected session interface. `parity/` is the Node harness: end-to-end
-  runs, the TS port of `compare.py`, the benchmark.
+  sums, numpy's SIMD exp/log, str predicates, round); `unicode15.ts` is
+  generated (Python 3.13's bidi classes and unassigned set). `pipeline.ts` is
+  `OrtOCR` on an injected session interface; `document.ts` is the `Converter`
+  (auto | ocr | text) on a structural PDF interface (`packages/pdfium` fits it).
+  `parity/` is the Node harness: end-to-end runs, the TS port of `compare.py`,
+  the benchmark.
 - `packages/golden`: test-only access to fixtures and golden data.
 - `apps/web/src/workers/engine.worker.ts`: PDFium + ORT in a worker (Comlink).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
@@ -39,9 +42,10 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `pnpm models` (fetch model files for Node tests), `pnpm typecheck`,
   `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
   wrangler dev; `E2E_NETWORK=1` also tests pulling models from Hugging Face)
-- `pnpm parity` (mode=ocr on every fixture, written to `.work/parity` and scored
-  against the golden pages; `--only a,b`, `--configs ocr`), `pnpm bench`
-  (per-stage timing, Node + onnxruntime-web WASM, 1 thread → `lab/bench/`)
+- `pnpm parity` (every non-math golden config on every fixture, written to
+  `.work/parity` and scored against the golden pages; `--only a,b`,
+  `--configs auto,ocr`), `pnpm bench [--config auto]` (per-stage timing, Node +
+  onnxruntime-web WASM, 1 thread → `lab/bench/`)
 - `pnpm format` before committing (CI runs `format:check`)
 - Reference oracle (Python): see `tools/reference/README.md` (`make_golden.py`,
   `--check`, `coverage.py --assert`, `compare.py`)
