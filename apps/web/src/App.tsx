@@ -12,7 +12,7 @@ import { TopBar, type UiOptions, DEFAULT_UI_OPTIONS } from './ui/TopBar';
 import { parsePageRange } from './page-range';
 import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
-import { PageList } from './ui/PageList';
+import { PageList, type PageStates } from './ui/PageList';
 import { ResultsPane } from './ui/ResultsPane';
 import { StatusBar } from './ui/StatusBar';
 import { About } from './ui/About';
@@ -40,9 +40,12 @@ export function App() {
   const [page, setPage] = useState(0);
   const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
   const [panelOpen, setPanelOpen] = useState(false);
+  // The block selected in the viewer or the output (page, block index).
+  const [sel, setSel] = useState<{ page: number; block: number } | null>(null);
   const onFile = useCallback((f: File) => {
     setFile(f);
     setPage(0);
+    setSel(null);
   }, []);
   useLaunchFiles(onFile);
 
@@ -54,6 +57,21 @@ export function App() {
   const ocr = useOcr();
   const { reset: resetOcr } = ocr;
   useEffect(() => resetOcr(), [file, resetOcr]);
+  const active = ocr.state.status === 'idle' ? null : ocr.state;
+  const pageStates: PageStates = {};
+  if (active)
+    for (const i of active.run.order) {
+      const p = active.run.pages[i];
+      pageStates[i] = p
+        ? p.source === 'error'
+          ? 'error'
+          : 'done'
+        : (active.stages[i] ?? 'queued');
+    }
+  const selectBlock = useCallback((p: number, block: number | null) => {
+    setSel(block === null ? null : { page: p, block });
+    if (block !== null) setPage(p);
+  }, []);
   const coreInstalled = complete('indra-core@v3.1');
   const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
   const pagesError = range && 'error' in range ? range.error : null;
@@ -125,9 +143,20 @@ export function App() {
           docKey={file ? file.name + file.size : ''}
           page={page}
           onPage={setPage}
+          states={pageStates}
         />
-        <DocumentPane file={file} onFile={onFile} doc={doc} engine={engine} page={page} />
-        <ResultsPane ocr={ocr.state} />
+        <DocumentPane
+          file={file}
+          onFile={onFile}
+          doc={doc}
+          engine={engine}
+          page={page}
+          result={active?.run.pages[page] ?? null}
+          stage={pageStates[page] ?? null}
+          selected={sel?.page === page ? sel.block : null}
+          onSelect={(b) => selectBlock(page, b)}
+        />
+        <ResultsPane ocr={ocr.state} page={page} selected={sel} onSelect={selectBlock} />
       </main>
       <StatusBar
         shellReady={shellReady}

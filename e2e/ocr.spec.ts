@@ -11,6 +11,7 @@ async function runAndCompare(page: Page, fixture: string, config: string, pages:
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 180_000,
   });
+  await page.getByRole('tab', { name: 'Markdown' }).click();
   for (let i = 0; i < pages; i++) {
     const want = goldenFinal(fixture, config, i).markdown ?? '';
     const md = page.getByTestId(`result-md-${i}`);

@@ -123,6 +123,8 @@ export interface Page {
   skew: number;
   /** Per block, the indices of its lines in `lines` (reading order); not in indra-ocr's output. */
   blockLines?: number[][];
+  /** Per block, its part of `markdown` ('' for dropped furniture); not in indra-ocr's output. */
+  blockMarkdown?: string[];
 }
 
 export function pageText(page: Page): string {
@@ -312,6 +314,7 @@ export class Assembler {
     let md: string | null = null;
     let blocks: Block[] = [];
     let blockLines: number[][] | undefined;
+    let blockMarkdown: string[] | undefined;
     if (res.layout) {
       const { cls, same, tab } = res.layout;
       blocks = pageBlocks(boxes, texts, ord, cls, same);
@@ -324,7 +327,8 @@ export class Assembler {
           this.splitLine(b, rec[i]![2], CELL_GAP).map(([bx, tx]) => [bx, tx] as [Box, string]),
         ]),
       );
-      md = pageMarkdown(boxes, texts, ord, cls, same, this.furniture, cells, tab);
+      blockMarkdown = [];
+      md = pageMarkdown(boxes, texts, ord, cls, same, this.furniture, cells, tab, blockMarkdown);
     } else if (boxes.length < 2) {
       md = texts.join('\n');
     }
@@ -337,7 +341,7 @@ export class Assembler {
       blocks,
       rotation: 0,
       skew: 0,
-      ...(blockLines ? { blockLines } : {}),
+      ...(blockLines ? { blockLines, blockMarkdown } : {}),
     };
   }
 }

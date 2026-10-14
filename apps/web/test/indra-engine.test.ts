@@ -76,6 +76,14 @@ describe('IndraEngine', () => {
         expect(r.size.renderScale).toBeCloseTo(200 / 72, 12);
         for (const b of r.blocks)
           expect(b.lineIdx.map((k) => r.lines[k]!.text).join('\n')).toBe(b.text);
+        // The blocks' markdown parts make up the page markdown.
+        if (r.blocks.length)
+          expect(
+            r.blocks
+              .map((b) => b.markdown)
+              .filter(Boolean)
+              .join('\n\n'),
+          ).toBe(r.markdown);
         expect(stages[0]).toBe(mode === 'ocr' ? 'render' : 'text');
         expect(stages).toContain('order');
       }

@@ -13,7 +13,15 @@ const page = (index: number, lines: string[]): PageResult => ({
   source: 'ocr',
   note: '',
   lines: lines.map((text, k) => ({ box: [0, k, 10, k + 1], text, conf: 0.9 })),
-  blocks: [{ label: 'Text', bbox: [0, 0, 10, lines.length], text: lines.join('\n'), lineIdx: [0] }],
+  blocks: [
+    {
+      label: 'Text',
+      bbox: [0, 0, 10, lines.length],
+      text: lines.join('\n'),
+      lineIdx: [0],
+      markdown: '',
+    },
+  ],
   markdown: lines.join(' '),
 });
 

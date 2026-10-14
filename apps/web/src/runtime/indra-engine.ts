@@ -138,7 +138,11 @@ export function toPageResult(index: number, page: Page, size: PageResult['size']
     rotation: page.rotation,
     skew: page.skew,
     lines: page.lines,
-    blocks: page.blocks.map((b, k) => ({ ...b, lineIdx: page.blockLines?.[k] ?? [] })),
+    blocks: page.blocks.map((b, k) => ({
+      ...b,
+      lineIdx: page.blockLines?.[k] ?? [],
+      markdown: page.blockMarkdown?.[k] ?? '',
+    })),
     markdown: page.markdown ?? '',
     timings: page.timings,
   };

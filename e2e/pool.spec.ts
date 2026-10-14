@@ -40,6 +40,7 @@ test('30 pages: results arrive out of order, are shown in order, and equal the r
   expect(arrival[0]).toBeGreaterThan(0); // page 0 did not finish first: later pages arrived before it
   expect([...arrival].sort((a, b) => a - b)).toEqual(LONG_PAGES.map((_, i) => i));
 
+  await page.getByRole('tab', { name: 'Markdown' }).click();
   for (const [i, [fixture, index]] of LONG_PAGES.entries()) {
     const want = goldenFinal(fixture, 'auto', index).markdown ?? '';
     const md = page.getByTestId(`result-md-${i}`);

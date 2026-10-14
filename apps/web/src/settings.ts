@@ -10,9 +10,24 @@ export interface Settings {
   threads: number | null;
   /** Keep finished runs (results, not the PDF) in this browser's history. */
   history: boolean;
+  /** What the page viewer draws over the page. */
+  overlays: Overlays;
 }
 
-export const DEFAULT_SETTINGS: Settings = { workers: null, threads: null, history: false };
+export interface Overlays {
+  blocks: boolean;
+  labels: boolean;
+  lines: boolean;
+  order: boolean;
+  lowConf: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  workers: null,
+  threads: null,
+  history: false,
+  overlays: { blocks: true, labels: true, lines: false, order: false, lowConf: true },
+};
 
 const KEY = 'ocr-lab.settings';
 let current: Settings | null = null;
@@ -21,7 +36,14 @@ const listeners = new Set<() => void>();
 function read(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
+    if (raw) {
+      const v = JSON.parse(raw) as Partial<Settings>;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...v,
+        overlays: { ...DEFAULT_SETTINGS.overlays, ...v.overlays },
+      };
+    }
   } catch {
     // storage blocked or corrupt: defaults
   }

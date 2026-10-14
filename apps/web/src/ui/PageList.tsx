@@ -4,16 +4,23 @@ import { PageCanvas } from './PageCanvas';
 const THUMB_W = 132;
 const MAX_THUMBS = 200;
 
+/** A page's state in the current run: queued, a stage name, done or error; absent when not in it. */
+export type PageStates = Record<number, string>;
+
+const MARK: Record<string, string> = { done: '✓', error: '!', queued: '…' };
+
 export function PageList({
   doc,
   docKey,
   page,
   onPage,
+  states,
 }: {
   doc: DocState;
   docKey: string;
   page: number;
   onPage: (i: number) => void;
+  states: PageStates;
 }) {
   return (
     <aside className="pages" aria-label="Pages">
@@ -35,7 +42,19 @@ export function PageList({
                   docKey={docKey}
                   label={`Page ${i + 1} thumbnail`}
                 />
-                <span>{i + 1}</span>
+                <span>
+                  {i + 1}
+                  {states[i] && (
+                    <em
+                      className={`page-state ${states[i]}`}
+                      data-testid={`thumb-state-${i}`}
+                      data-page-state={states[i]}
+                      title={states[i]}
+                    >
+                      {MARK[states[i]!] ?? '⟳'}
+                    </em>
+                  )}
+                </span>
               </button>
             </li>
           ))}
