@@ -77,6 +77,12 @@ export function About() {
       <ul>
         <li>ONNX Runtime Web (MIT), the in-browser model runtime.</li>
         <li>PDFium (Apache-2.0) via @embedpdf/pdfium (MIT), the PDF engine.</li>
+        <li>
+          Tesseract (Apache-2.0) via tesseract.js and tesseract.js-core (Apache-2.0), with the
+          English LSTM model from @tesseract.js-data/eng (MIT): the optional second engine, for
+          comparing with Indra.
+        </li>
+        <li>fflate (MIT), for the DOCX, XLSX and ZIP exports.</li>
         <li>React (MIT), Workbox (MIT).</li>
       </ul>
     </div>

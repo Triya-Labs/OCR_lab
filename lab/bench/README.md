@@ -297,3 +297,53 @@ save that, and change results whenever it would have found Chinese.
 
 Only worth it if WebGPU (or WebNN) makes them pay off, which needs the GPU
 measurements of experiment 1 first.
+
+## S10: engines side by side (Indra and Tesseract)
+
+`pnpm bench:engines` (`apps/web/scripts/bench-engines.ts`) runs every engine of
+the lab on 13 fixture pages in Node, on the browser builds (onnxruntime-web and
+PDFium WASM, 1 thread; tesseract.js 7.0.0 with the English LSTM model), and
+scores each page against **ground truth**: the text layer of the digital PDF the
+page was made from (the scans are rasters of the digital fixtures). CER and WER
+are edit distances in reading order (after normalizing whitespace), word F1
+ignores order. One warm-up per page, then one timed run. Raw data:
+`s10-engines.json`. `--dir <folder>` adds local `<name>.pdf` + `<name>.txt`
+pairs (e.g. a converted subset of a public benchmark; nothing is uploaded).
+
+| engine | median CER | mean CER | median WER | mean word F1 | median ms/page |
+|---|--:|--:|--:|--:|--:|
+| Indra (auto) | 0.9% | 2.4% | 1.5% | 1.000 | 1638 |
+| Indra (ocr) | 0.9% | 1.6% | 1.5% | 1.000 | 2159 |
+| Tesseract | 2.2% | 24.1% | 2.9% | 0.802 | 3536 |
+
+Per page (CER % / word F1):
+
+| page | Indra auto | Indra ocr | Tesseract |
+|---|--:|--:|--:|
+| digital-article | 0.1 / 1.000 (text layer) | 0.9 / 1.000 | 1.1 / 1.000 |
+| digital-two-column p0 | 1.0 / 1.000 (text layer) | 1.7 / 1.000 | **31.8** / 0.998 |
+| digital-two-column p1 | 0.5 / 1.000 (text layer) | 2.1 / 1.000 | 2.2 / 1.000 |
+| digital-tables | **10.1** / 1.000 (text layer) | 2.7 / 1.000 | **33.7 / 0.642** |
+| scan-article, scan-skew, ocr-layer | 0.9 / 1.000 | 0.9 / 1.000 | 1.1–1.2 / 1.000 |
+| broken-font-map | 0.9 / 1.000 | 0.9 / 1.000 | 2.1 / 0.984 |
+| scan-rot180 | 0.9 / 1.000 | 0.9 / 1.000 | **85.5 / 0.014** |
+| scan-rot90 (tables, landscape) | 2.7 / 1.000 | 2.7 / 1.000 | **85.9 / 0.145** |
+| multipage-mixed p1 (two-column scan) | 1.7 / 1.000 | 1.7 / 1.000 | **32.0** / 0.998 |
+
+### Reading
+
+- **Indra reads every word on every page** (word F1 1.000); its remaining CER
+  is order, not recognition: on the tables page, auto mode follows the PDF's
+  own content order (10% CER against the text layer's order, every word
+  right), ocr mode its order model (2.7%).
+- **Tesseract matches Indra on upright single-column pages** (~1% CER) and
+  fails where Indra's layout and orientation models matter: turned pages (no
+  orientation detection with the LSTM-only core: the 180° and 90° scans come
+  out as garbage), two columns (read across the gutter: CER 32% with every word
+  present) and tables (word F1 0.64).
+- **Speed**: Tesseract takes ~1.6x Indra's OCR time per page here (median
+  3.5 s vs 2.2 s, both single-threaded WASM); Indra's text-layer pages (auto)
+  take ~0.4 s.
+- These are synthetic, clean pages: a sanity benchmark, not a ranking. A real
+  comparison needs a public set (OmniParseBench, FUNSD, …) converted locally
+  and run with `--dir` (lab/bench/HANDOFF.md).

@@ -11,12 +11,16 @@ import type { EngineOptions, PageProgress, PageResult } from '@ocr-lab/engine-ap
 import type { MathMeta, OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
 import { configureOrt, ort, ortThreads, Session } from '@ocr-lab/ort';
 import { Pdfium } from '@ocr-lab/pdfium';
+import { createWorker, OEM, type Worker as TessWorker } from 'tesseract.js';
 import { IndraEngine } from '../runtime/indra-engine';
+import { fromTesseractJs, TesseractEngine } from '../runtime/tesseract-engine';
 import {
   fetchBytes,
   modelUrl,
   RUNTIME_ORT,
   RUNTIME_PDFIUM,
+  runtimeFileUrl,
+  RUNTIME_TESSERACT,
   runtimeUrl,
 } from '../runtime/pack-files';
 
@@ -42,7 +46,26 @@ let flag: Int32Array | null = null;
 let cancelled = false;
 let meta: OcrMeta | null = null;
 const sessions = new Map<string, Promise<OcrSession>>();
-let engine: IndraEngine | null = null;
+let engine: IndraEngine | TesseractEngine | null = null;
+let tess: Promise<TessWorker> | null = null;
+
+/**
+ * One Tesseract worker per page worker (tesseract.js runs it as a nested worker),
+ * every file from the Tesseract runtime pack: nothing comes from a CDN.
+ */
+function tesseract(): Promise<TessWorker> {
+  const abs = (name: string) =>
+    new URL(runtimeFileUrl(RUNTIME_TESSERACT, name), self.location.origin).href;
+  tess ??= createWorker('eng', OEM.LSTM_ONLY, {
+    workerPath: abs('worker.min.js'),
+    corePath: abs('tesseract-core-simd-lstm.wasm.js'),
+    langPath: abs('eng.traineddata.gz').replace(/\/eng\.traineddata\.gz$/, ''),
+    gzip: true,
+    cacheMethod: 'none',
+    workerBlobURL: false,
+  });
+  return tess;
+}
 let engineKey = '';
 
 function session(name: string): Promise<OcrSession> {
@@ -65,6 +88,12 @@ function session(name: string): Promise<OcrSession> {
   return s;
 }
 
+/** meta.json of the core pack (Indra only: Tesseract runs without the Indra packs). */
+async function indraMeta(): Promise<OcrMeta> {
+  meta ??= JSON.parse(new TextDecoder().decode(await fetchBytes(modelUrl('meta.json')))) as OcrMeta;
+  return meta;
+}
+
 const mathMeta = async () =>
   JSON.parse(new TextDecoder().decode(await fetchBytes(modelUrl('math_meta.json')))) as MathMeta;
 
@@ -77,19 +106,22 @@ const api: PageWorkerApi = {
       wasmBinary: await fetchBytes(runtimeUrl(RUNTIME_ORT)),
       numThreads: cfg.threads,
     });
-    meta ??= JSON.parse(
-      new TextDecoder().decode(await fetchBytes(modelUrl('meta.json'))),
-    ) as OcrMeta;
     return { ms: performance.now() - t0, threads: ortThreads() };
   },
 
   async open(bytes, password, options) {
-    if (!pdfium || !meta) throw new Error('page worker not initialized');
+    if (!pdfium) throw new Error('page worker not initialized');
     // The engine depends on the model options; sessions are shared between engines.
     const key = JSON.stringify(options);
     if (!engine || key !== engineKey) {
       engine?.close();
-      engine = await IndraEngine.create({ pdfium, session, meta, mathMeta }, options);
+      engine =
+        options.engine === 'tesseract'
+          ? new TesseractEngine(fromTesseractJs(await tesseract()), options)
+          : await IndraEngine.create(
+              { pdfium, session, meta: await indraMeta(), mathMeta },
+              options,
+            );
       engineKey = key;
     }
     return engine.open(pdfium, bytes, password);

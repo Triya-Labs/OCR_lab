@@ -15,6 +15,7 @@ import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
 import { PageList, type PageStates } from './ui/PageList';
 import { ResultsPane } from './ui/ResultsPane';
+import type { EngineRuns } from './ui/CompareView';
 import { StatusBar } from './ui/StatusBar';
 import { About } from './ui/About';
 import { formatBytes } from './format';
@@ -30,7 +31,8 @@ function useHashRoute(): string {
 }
 
 const REQUIRED = PACKS.filter((p) => !p.optional);
-const RUNTIME = PACKS.filter((p) => p.origin === 'static');
+// The runtimes the viewer needs (PDFium, ONNX Runtime); optional static packs (Tesseract) are extras.
+const RUNTIME = PACKS.filter((p) => p.origin === 'static' && !p.optional);
 
 export function App() {
   const route = useHashRoute();
@@ -73,6 +75,19 @@ export function App() {
     if (!same) resetOcr();
   }, [file, resetOcr]);
   const shown = ocr.state.status === 'idle' ? null : ocr.state;
+  // The last finished run of each engine, for the Compare tab (only runs of the PDF shown count).
+  const [finished, setFinished] = useState<EngineRuns>({});
+  useEffect(() => {
+    const s = ocr.state;
+    if (s.status === 'done' || s.status === 'cancelled')
+      setFinished((f) => ({ ...f, [s.info.options.engine ?? 'indra']: s }));
+  }, [ocr.state]);
+  const runs: EngineRuns = Object.fromEntries(
+    Object.entries(finished).filter(
+      ([, r]) =>
+        shown && r.info.fileName === shown.info.fileName && r.info.fileSize === shown.info.fileSize,
+    ),
+  );
   // A run from the history is drawn on the page only when its PDF is the open one.
   const active =
     shown && file && shown.info.fileName === file.name && shown.info.fileSize === file.size
@@ -93,12 +108,14 @@ export function App() {
     if (block !== null) setPage(p);
   }, []);
   const coreInstalled = complete('indra-core@v3.1');
+  const tesseractInstalled = complete('runtime-tesseract@7.0.0');
+  const engineId = options.engine === 'tesseract' && tesseractInstalled ? 'tesseract' : 'indra';
   const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
   const pagesError = range && 'error' in range ? range.error : null;
   const runBlocked =
     doc.status !== 'open'
       ? 'Open a PDF first'
-      : !coreInstalled
+      : engineId === 'indra' && !coreInstalled
         ? 'Download the core models first (Make available offline)'
         : pagesError
           ? `Pages: ${pagesError}`
@@ -113,6 +130,7 @@ export function App() {
       {
         ...ENGINE_DEFAULTS,
         ...engine,
+        engine: engineId,
         math: options.math && complete('indra-math@v3.1'),
         cjk: options.cjk && complete('indra-cjk@v3.1'),
         maxPagePixels: devicePlan().maxPagePixels,
@@ -137,6 +155,7 @@ export function App() {
         onOptions={setOptions}
         cjkInstalled={complete('indra-cjk@v3.1')}
         mathInstalled={complete('indra-math@v3.1')}
+        tesseractInstalled={tesseractInstalled}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
         pagesError={pagesError}
@@ -194,6 +213,7 @@ export function App() {
           selected={sel}
           onSelect={selectBlock}
           pdf={active && file && doc.status === 'open' ? { file, password: doc.password } : null}
+          runs={runs}
         />
       </main>
       <StatusBar

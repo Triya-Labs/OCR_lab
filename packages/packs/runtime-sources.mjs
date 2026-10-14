@@ -16,6 +16,18 @@ const SOURCES = {
     from: 'packages/pdfium/package.json',
     specifier: '@embedpdf/pdfium/pdfium.wasm',
   },
+  'runtime-tesseract@7.0.0/worker.min.js': {
+    from: 'apps/web/package.json',
+    specifier: 'tesseract.js/dist/worker.min.js',
+  },
+  'runtime-tesseract@7.0.0/tesseract-core-simd-lstm.wasm.js': {
+    from: 'apps/web/package.json',
+    specifier: 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  },
+  'runtime-tesseract@7.0.0/eng.traineddata.gz': {
+    from: 'apps/web/package.json',
+    specifier: '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  },
 };
 
 /** Absolute path of a static pack file inside node_modules. */

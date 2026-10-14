@@ -40,6 +40,32 @@
       ]
     },
     {
+      "id": "runtime-tesseract@7.0.0",
+      "title": "Tesseract (tesseract.js 7.0.0, WebAssembly SIMD, LSTM) with the English model, for comparing engines",
+      "prefix": "tesseract@7.0.0",
+      "origin": "static",
+      "upstream": null,
+      "license": "Apache-2.0 (Tesseract, tesseract.js, tesseract.js-core, eng.traineddata), MIT (@tesseract.js-data/eng)",
+      "optional": true,
+      "files": [
+        {
+          "name": "worker.min.js",
+          "bytes": 111307,
+          "sha256": "576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d"
+        },
+        {
+          "name": "tesseract-core-simd-lstm.wasm.js",
+          "bytes": 3899472,
+          "sha256": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38"
+        },
+        {
+          "name": "eng.traineddata.gz",
+          "bytes": 2952873,
+          "sha256": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+        }
+      ]
+    },
+    {
       "id": "indra-core@v3.1",
       "title": "Indra OCR core models (detection, recognition, reading order, orientation)",
       "prefix": "indra/v3.1",

@@ -5,11 +5,20 @@ import { PACKS, packFileUrl } from '@ocr-lab/packs';
 
 export const RUNTIME_ORT = 'runtime-ort@1.30.0';
 export const RUNTIME_PDFIUM = 'runtime-pdfium@2.15.1';
+export const RUNTIME_TESSERACT = 'runtime-tesseract@7.0.0';
 
 export function runtimeUrl(packId: string): string {
   const pack = PACKS.find((p) => p.id === packId);
   if (!pack) throw new Error(`unknown pack ${packId}`);
   return packFileUrl(pack, pack.files[0]!);
+}
+
+/** One named file of a runtime pack (packs with several files). */
+export function runtimeFileUrl(packId: string, name: string): string {
+  const pack = PACKS.find((p) => p.id === packId);
+  const file = pack?.files.find((f) => f.name === name);
+  if (!pack || !file) throw new Error(`unknown runtime file ${packId}/${name}`);
+  return packFileUrl(pack, file);
 }
 
 export function modelUrl(name: string): string {

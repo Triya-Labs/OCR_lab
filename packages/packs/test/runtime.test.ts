@@ -8,10 +8,11 @@ import { runtimeSource } from '../runtime-sources.mjs';
 
 describe('runtime packs', () => {
   const statics = PACKS.filter((p) => p.origin === 'static');
-  it('exist for ONNX Runtime and PDFium', () => {
+  it('exist for ONNX Runtime, PDFium and Tesseract (optional)', () => {
     expect(statics.map((p) => p.id).sort()).toEqual([
       'runtime-ort@1.30.0',
       'runtime-pdfium@2.15.1',
+      'runtime-tesseract@7.0.0',
     ]);
   });
   for (const pack of statics) {

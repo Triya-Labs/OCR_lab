@@ -630,6 +630,22 @@ table.timings td {
   font-size: 12px;
   padding: 2px 8px;
 }
+/* S10: compare view */
+.diff-text {
+  font-size: 13px;
+  line-height: 1.6;
+}
+del.diff {
+  background: color-mix(in srgb, var(--error) 18%, transparent);
+  text-decoration: line-through;
+  margin-right: 4px;
+}
+ins.diff {
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  text-decoration: none;
+  margin-right: 4px;
+}
+
 /* S8: export menu, JSON format switch */
 .export {
   position: relative;

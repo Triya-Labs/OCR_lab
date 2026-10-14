@@ -1,4 +1,4 @@
-# Handoff: what is left of S9
+# Handoff: what is left (S9 devices, S10 evaluation)
 
 S9 delivered the math pack (port, parity, the Math option), a faster deskew
 search, opt-in diagnostics and the six experiments with result notes
@@ -55,3 +55,35 @@ Budgets ≤ 4 s / ≤ 1 s; memory caps per `navigator.deviceMemory` (the pool's
 ~280 MB per worker guard); iOS Safari specifics (no SharedArrayBuffer without
 COOP/COEP on every response, storage eviction). The devices.md checklist on
 Android Chrome and iOS Safari.
+
+# S10: what is left
+
+S10 delivered Tesseract as a second engine, the Compare tab and the benchmark
+runner (lab/bench/README.md, S10). Next, in order:
+
+## 5. A public benchmark subset (`pnpm bench:engines --dir`)
+
+1. Pick a set whose license allows local evaluation (OmniParseBench's text/OCR
+   part, FUNSD, or a few public-domain scanned books); keep it out of the repo
+   (add the folder to `.gitignore`).
+2. Convert each document to `<name>.pdf` and its ground truth to `<name>.txt`,
+   pages separated by `\f` (a small script per dataset under `lab/spikes/`).
+3. `pnpm bench:engines --dir <folder> --out lab/bench/s10-<set>.json`, then a
+   table in lab/bench/README.md. Score layout too if the set has it (the JSON
+   block tree's boxes against its regions).
+
+## 6. Tesseract on turned pages
+
+The LSTM-only core has no orientation detection (turned scans come out as
+garbage). Options: run Indra's `orient.onnx` first and turn the render before
+Tesseract (lab-only, uses the core pack), or add `osd.traineddata` and the
+legacy core to the pack and call `worker.detect()`. Measure on scan-rot90/180.
+
+## 7. The next engine: PP-OCRv5 mobile (see the plan's S10 Candidates)
+
+1. Convert det + rec to ONNX with a pinned paddle2onnx in a scratch venv;
+   record the sha256 and host them as an R2 pack with their own upstream.
+2. Port its pre/post-processing (DB detection, CTC decoding with its
+   dictionary) as `runtime/ppocr-engine.ts` behind `EngineOptions.engine`.
+3. Parity against PaddleOCR's own Python output on the fixtures (a small
+   golden set like tools/reference), then `pnpm bench:engines`.

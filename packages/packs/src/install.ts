@@ -99,15 +99,24 @@ export async function installPack(pack: Pack, opts: InstallOptions): Promise<voi
       path,
       new Response(data, {
         headers: {
-          'Content-Type': file.name.endsWith('.json')
-            ? 'application/json'
-            : 'application/octet-stream',
+          'Content-Type': contentType(file.name),
+          // Served to cross-origin-isolated pages and workers (a worker script needs COEP itself).
+          'Cross-Origin-Embedder-Policy': 'require-corp',
+          'Cross-Origin-Resource-Policy': 'same-origin',
           'Content-Length': String(file.bytes),
           [SHA_HEADER]: sha,
         },
       }),
     );
   }
+}
+
+/** The type a pack file is served with from the packs cache (scripts must be JavaScript). */
+export function contentType(name: string): string {
+  if (name.endsWith('.json')) return 'application/json';
+  if (name.endsWith('.js') || name.endsWith('.mjs')) return 'text/javascript';
+  if (name.endsWith('.wasm')) return 'application/wasm';
+  return 'application/octet-stream';
 }
 
 export interface PackStatus {
