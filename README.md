@@ -15,8 +15,10 @@ is 8.7 MB of ONNX (18 MB with Chinese).
 PDFium WASM) and the Indra models, renders PDFs and runs every model with the
 network off. PDFium, ONNX Runtime and the OpenCV operations are verified against
 the pinned Python reference (exact renders and text layers, 0 token-id
-mismatches, bit-exact image ops). Next is S4: porting Indra's OCR pipeline to
-TypeScript.
+mismatches, bit-exact image ops). S4 is done too: Indra's OCR path runs in
+TypeScript (`packages/indra-ts`) on onnxruntime-web, and every fixture page in
+`mode=ocr` reproduces the Python output (identical boxes, text, blocks and
+markdown). Next is S5: the PDF text-layer path and the `auto`/`text` modes.
 
 ```bash
 pnpm install

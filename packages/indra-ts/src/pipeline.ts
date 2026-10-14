@@ -391,14 +391,20 @@ export function estimateSkew(gray: GrayU8, side = 800): number {
   const img = { width: sw, height: sh, data: ink };
   const p = new Float32Array(sh);
   const d = new Float32Array(Math.max(0, sh - 1));
+  const buf = new Float32Array(sw * sh);
+  const memo = new Map<number, number>(); // the fine search starts on a coarse angle
   const sharpness = (a: number): number => {
-    const r = warpAffineF32Constant(img, rotationMatrix2D(sw / 2, sh / 2, a, 1.0));
+    const hit = memo.get(a);
+    if (hit !== undefined) return hit;
+    const r = warpAffineF32Constant(img, rotationMatrix2D(sw / 2, sh / 2, a, 1.0), undefined, buf);
     for (let y = 0; y < sh; y++) p[y] = pairwiseSumF32(r.data, y * sw, sw);
     for (let y = 0; y + 1 < sh; y++) {
       const v = f32(p[y + 1]! - p[y]!);
       d[y] = f32(v * v);
     }
-    return pairwiseSumF32(d);
+    const v = pairwiseSumF32(d);
+    memo.set(a, v);
+    return v;
   };
   // max(..., key=sharpness): the first of equal maxima.
   const best = (angles: number[]): number => {
@@ -542,7 +548,10 @@ export class OrtOCR {
   readonly tableHeads: boolean;
   readonly asm: Assembler;
   readonly math: MathHook | null;
-  /** Per-stage wall time (ms) summed over pages, for benchmarks. */
+  /**
+   * Per-stage wall time (ms) summed over pages, for benchmarks. `assemble`
+   * includes the order_* stages (the reading order runs inside it).
+   */
   readonly stageMs: Record<string, number> = {};
 
   constructor(
@@ -724,19 +733,25 @@ export class OrtOCR {
   async orientation(gray: GrayU8): Promise<number> {
     const sess = this.models.orient;
     if (!sess) return 0;
+    let t0 = now();
     const x = orientInput(gray);
+    this.tick('orient_pre', t0);
+    t0 = now();
     const p = outputs(sess, await sess.run({ x: f32t(x, [1, 1, ORIENT_SIDE, ORIENT_SIDE]) }))[0]!
       .data as Float32Array;
+    this.tick('orient_run', t0);
     const k = argmax(p, 0, p.length);
     return p[k]! > f32(ORIENT_MIN) ? k : 0;
   }
 
   /** The page turned upright and straightened: (page, quarter turns undone, degrees of skew undone). */
   async upright(gray: GrayU8, turn = true): Promise<{ gray: GrayU8; k: number; skew: number }> {
-    let t0 = now();
     const k = turn ? await this.orientation(gray) : 0;
-    if (k) gray = rot90(gray, -k);
-    this.tick('orient', t0);
+    let t0 = now();
+    if (k) {
+      gray = rot90(gray, -k);
+      this.tick('rot90', t0);
+    }
     t0 = now();
     let a = estimateSkew(gray);
     this.tick('skew_estimate', t0);

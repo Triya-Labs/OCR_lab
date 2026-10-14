@@ -13,18 +13,25 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   packs from static assets, all pinned by sha256) and the browser installer.
 - `packages/pdfium`, `packages/ort`: PDFium WASM and onnxruntime-web wrappers,
   verified against pypdfium2 and native ORT.
-- `packages/indra-ts`: the TypeScript port of indra-ocr (DOM-free). `imgops.ts`
-  is bit-exact with OpenCV 5.0.0.
+- `packages/indra-ts`: the TypeScript port of indra-ocr (DOM-free; `src` is
+  type-checked without the DOM lib). `imgops.ts` is bit-exact with OpenCV 5.0.0;
+  `pymath.ts`/`pystr.ts` reproduce numpy and Python semantics (float32 pairwise
+  sums, numpy's SIMD exp/log, str predicates, round). `pipeline.ts` is `OrtOCR`
+  on an injected session interface. `parity/` is the Node harness: end-to-end
+  runs, the TS port of `compare.py`, the benchmark.
 - `packages/golden`: test-only access to fixtures and golden data.
 - `apps/web/src/workers/engine.worker.ts`: PDFium + ORT in a worker (Comlink).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
+- `tools/node-ts`: a resolve hook so Node 22 runs the workspace TypeScript
+  directly (`--experimental-transform-types`), for `pnpm parity` / `pnpm bench`.
 - `tools/fixtures`: synthetic test PDFs (committed; deterministic generator).
 - `tools/reference`: the pinned Python indra-ocr oracle. `golden/` holds per-stage
   records the TS port is tested against; `compare.py` holds the parity gates.
   Read its README before porting anything.
 - `lab/spikes`: research evidence. Throwaway scripts, not product code.
+- `lab/bench`: recorded benchmarks (`README.md` has the numbers).
 
 ## Commands
 - `pnpm install`, `pnpm dev` (Vite), `pnpm preview` (build + wrangler dev with
@@ -32,6 +39,9 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `pnpm models` (fetch model files for Node tests), `pnpm typecheck`,
   `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
   wrangler dev; `E2E_NETWORK=1` also tests pulling models from Hugging Face)
+- `pnpm parity` (mode=ocr on every fixture, written to `.work/parity` and scored
+  against the golden pages; `--only a,b`, `--configs ocr`), `pnpm bench`
+  (per-stage timing, Node + onnxruntime-web WASM, 1 thread → `lab/bench/`)
 - `pnpm format` before committing (CI runs `format:check`)
 - Reference oracle (Python): see `tools/reference/README.md` (`make_golden.py`,
   `--check`, `coverage.py --assert`, `compare.py`)
@@ -43,7 +53,10 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - Keep `edge/src/headers.ts` and `apps/web/public/_headers` in sync (a test
   enforces it). COOP/COEP must stay on, since WASM threads need them.
 - Ported Indra code must match the pinned Python package (golden-fixture parity
-  tests, port map §4). The model license notice and use restrictions stay on the
+  tests, port map §4). Reproduce numpy's dtypes and scalar promotion exactly
+  (port map §2 and §7): float32 where numpy computes in float32, numpy's own
+  float32 exp/log, pairwise sums; `Math.fround` is aliased per module, since
+  imported helpers in per-pixel loops are slow under Vitest. The model license notice and use restrictions stay on the
   About page.
 - In this sandbox, Playwright uses the pre-installed Chromium (pinned
   `@playwright/test` 1.56.1 matches it); do not run `playwright install` here.

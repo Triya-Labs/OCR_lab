@@ -137,21 +137,45 @@ OpenCV's IPP path is off for these resizes. Its uint8 linear resize rounds with
 `((b0*(r0>>4))>>16 + (b1*(r1>>4))>>16 + 2)>>2`. Its warp uses FMA in both the
 vector and the scalar tail.
 
-## S4: Port the OCR path (largest stage; may span 2 sessions)
+## S4: Port the OCR path ✅ (done)
 
-**Deliverables** (`packages/indra-ts`, order per port map §4)
-`det_post.ts`, `rec_preproc.ts`, `vocab.ts`, `order_post.ts`,
-`layout_post.ts`, `pipeline.ts` (`OrtOCR`: upright/orient/deskew, detect +
-adaptive pass, recognize with width batching + script routing + MIN_CONF,
-gutter cuts, split, reading order + table re-split, assemble). It runs in Node
-against onnxruntime-web WASM.
+**Delivered** (`packages/indra-ts`, order per port map §4)
+- `det_post.ts`, `rec_preproc.ts` (with `line_mask.crop_lines`, no mask model),
+  `vocab.ts`, `order_post.ts`, `layout_post.ts` (table heads included),
+  `pipeline.ts`: `OrtOCR` on an injected session interface (no onnxruntime
+  dependency): orientation, deskew, upright, detect + adaptive pass, recognize
+  with width batching + script routing + MIN_CONF, gutter cuts, splits, reading
+  order, the table-heads re-split behind a flag that defaults to off (as in
+  indra-ocr), assemble; the math reader is a hook (S9).
+- `pymath.ts` gained numpy's float32 pairwise sums, mean/median, its SIMD
+  float32 `exp`/`log` and an exact float32 FMA; `pystr.ts` has Python `str`
+  semantics, `round(x, n)` and `html.escape`.
+- `packages/indra-ts/parity`: the Node harness (renders with `packages/pdfium`,
+  runs on onnxruntime-web, writes the golden layout), `score.ts` (a port of
+  `compare.py`), `pnpm parity` and `pnpm bench`, run directly by Node 22
+  (`tools/node-ts`).
 
-**Acceptance**
-- Per-function tests pass against golden intermediates (the pure functions in
-  `order_post`/`layout_post` are exact).
-- End-to-end `mode=ocr` on all fixtures meets the parity gates (architecture
-  §10): chars ≥ 99.5%, box IoU ≥ 0.98, labels ≥ 98%, markdown ≥ 0.98.
-- A Node benchmark script prints per-stage ms. Recorded in `lab/bench/`.
+**Verified**
+- Every stage bit-exact against the golden steps: detector inputs and boxes
+  (scores included), crops and recognizer batches (script, rec, rec_cjk), 690
+  recognized lines from recorded outputs, orientation inputs, every deskew angle
+  and upright page (the 100 MP page included), order-model features and every
+  recorded order, and 61 whole pages assembled from recorded lines (OCR, text
+  layer, hybrid, tables, rotation, skew, CJK, furniture).
+- **End to end, mode=ocr, all 28 pages (ocr + ocr-cjk): 1.0 on every gate**
+  (`compare.py` and `score.ts` agree). Boxes, texts, blocks and markdown are
+  identical to the Python output; 5 confidences differ by 1e-4 (rounding of
+  onnxruntime-web's last float bits). `pnpm test` gates it (`test/e2e.test.ts`).
+- Benchmark recorded in `lab/bench/README.md`: 39 s for the 27 pages on one
+  WASM thread, 4.2x native Python; median scanned page 1.74 s.
+
+**Found** (port map §7): numpy's float32 `exp`/`log` are its own SIMD kernels
+(not correctly rounded), so they are ported; float32 sums are pairwise from the
+identity; NEP 50 weak scalars apply to comparisons too; `np.arange` fills with
+`(start + step) - start`; glibc's `expf`/`log1pf` are not correctly rounded
+either (the port's `logaddexp` is, and no order changes). The scanned-page
+budget (1.5 s, architecture §10) is missed by ~0.25 s: deskew estimation is 37%
+of the time and needs a WASM SIMD kernel (S9, or S6 if the budget gates it).
 
 **Session prompt**: the full, self-contained one is in
 [next-session-S4.md](next-session-S4.md). Short form:
@@ -168,7 +192,8 @@ password, `maxPages`/page range).
 **Acceptance**: parity gates on all fixtures in `mode=auto` and `mode=text`.
 `source` and the trust verdict (`note`) match golden exactly.
 
-**Session prompt**
+**Session prompt**: the full, self-contained one is in
+[next-session-S5.md](next-session-S5.md). Short form:
 > Read the docs. Do Stage S5: port `textlayer.py` and `document.py` to TS on top of `packages/pdfium`, then pass the parity gates for `mode=auto` and `mode=text` on every fixture, with `source`/`note` matching exactly.
 
 ---

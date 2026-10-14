@@ -19,7 +19,8 @@
     "format:check": "prettier --check .",
     "deploy": "pnpm build && wrangler deploy",
     "models": "node tools/fetch-models.mjs",
-    "parity": "node --experimental-transform-types --no-warnings --import ./tools/node-ts/register.mjs packages/indra-ts/parity/cli.ts"
+    "parity": "node --experimental-transform-types --no-warnings --import ./tools/node-ts/register.mjs packages/indra-ts/parity/cli.ts",
+    "bench": "node --experimental-transform-types --no-warnings --import ./tools/node-ts/register.mjs packages/indra-ts/parity/bench.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

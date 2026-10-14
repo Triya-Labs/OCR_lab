@@ -41,7 +41,7 @@ below.
 | `int(x)` | casts | truncation toward zero (`Math.trunc`), not `Math.floor` |
 | `math.floor/ceil` | crops | same in JS |
 | `np.logaddexp(0, -a)` | decode_order | stable `softplus`: `max(0,x)+log1p(exp(-|x|))` |
-| float32 arithmetic | det decode means, features | Keep `Float32Array` storage. Accept tiny float drift, and gate on end-to-end metrics, not bit equality |
+| float32 arithmetic | det decode means, features | Reproduced exactly (S4): `Math.fround` on every float32 operation, numpy's promotion rules, pairwise sums, numpy's own float32 `exp`/`log`. See §7 |
 | `unicodedata.category/bidirectional/normalize` | textlayer, vocab, document | `\p{…}` Unicode property regexes (`\p{Co}`, `\p{Cs}`, `\p{Cn}`, `\p{Cc}`), `String.normalize('NFC')`. For bidi class, use a small generated table for R/AL/L |
 | `str.isalpha/isupper/isdigit/isspace` | features, readable | Unicode-aware regexes (`\p{L}`, `\p{Lu}`, `\p{Nd}`, `\s`) chosen to match Python's definitions on the vocab range. Add a test over the whole vocab |
 | `html.escape(quote=False)` | tables | escape only `& < >` |
@@ -64,17 +64,20 @@ forms and an encrypted PDF.
 
 ## 4. Order of porting and the tests that gate each piece
 
-1. `imgops` → unit tests against cv2 dumps (random images + real page crops).
+Status after S4: steps 1–6 are done (✅), each gated as listed; 7–8 are S5 and S9.
+
+1. ✅ `imgops` → unit tests against cv2 dumps (random images + real page crops).
    Resize must be bit-exact for uint8, and CC labels identical.
-2. `det_post` → given Python's `det` output tensor, boxes are identical (± 1e-3).
-3. `rec_preproc` + `vocab` → crops identical to Python's; decode of the dumped
+2. ✅ `det_post` → given Python's `det` output tensor, boxes are identical
+   (bit-exact, scores included).
+3. ✅ `rec_preproc` + `vocab` → crops identical to Python's; decode of the dumped
    `ids` identical.
-4. `pipeline.recognize` → texts/conf identical given the same boxes.
-5. `order_post` + `layout_post` → given Python's lines + order-model outputs:
+4. ✅ `pipeline.recognize` → texts/conf identical given the same boxes.
+5. ✅ `order_post` + `layout_post` → given Python's lines + order-model outputs:
    identical order, blocks and markdown. These are pure functions, so they are
    easy to make exact.
-6. `pipeline.__call__` end to end (OCR mode) → metric gates (§10 of the
-   architecture doc).
+6. ✅ `pipeline.__call__` end to end (OCR mode) → metric gates (§10 of the
+   architecture doc): every page scores 1.0 (`pnpm parity`, `test/e2e.test.ts`).
 7. `textlayer` + `document` → digital fixtures: same trust verdict, `source`,
    `note`, and markdown.
 8. `math` → math fixtures (Stage 9).
@@ -123,3 +126,64 @@ lab options, measured against the golden data.
   8 accumulators). `estimate_skew` sums the warped ink rows with it, and the
   sharpness argmax depends on those sums. Port `pairwise_sum` and test it
   against numpy, including whether the reduction starts from the first element.
+
+## 7. Numerics findings (S4): what exact parity took
+
+Every stage of the OCR path is bit-exact on the golden data (geometry, crops,
+recognizer batches, features, orders, whole pages), given the same model outputs.
+That took reproducing numpy's dtype rules, not just its formulas:
+
+- **Weak Python scalars (NEP 50).** A float32 array or scalar combined with a
+  Python float computes in float32, the scalar rounded to float32 first, and
+  comparisons too (`np.float32(0.1) > 0.1` is False). Cases: `detect`'s
+  `boxes[:, :4] /= s`, `gutter_cuts`' `np.abs(rights - gl) < 0.5 * h`,
+  `table_html`'s `0.6 * span_x`, `order_top_down`'s `max(h * 0.5, 1e-3)`.
+  `max(np.float32, float)` compares in float32 and returns the winner unrounded,
+  but every caller stores it in a float32 array, so the port rounds it at once.
+- **Promotion between arrays** is not weak: `np.stack` of float32 columns with a
+  `np.full(n, python_float)` column is float64 (`line_features`' last column is
+  `f32(med_h / H * 20)` from float64), `np.concatenate(([0.0], cumsum))` is
+  float64 (`decode_order`'s gains), and `np.bincount` sums float64 weights.
+- **float32 reductions.** `add.reduce` is pairwise (blocks of ≤ 128 with 8
+  accumulators, halves split at a multiple of 8) over all n elements, starting
+  from the identity 0; it does not peel off the first element. Contiguous rows
+  of a 2-D array reduce the same way, and `a.mean()` of a 2-D array reduces the
+  flattened array. Axis-0 sums (`cls[blk].sum(0)`) and `cumsum` are sequential.
+  `mean` is `f32(sum / n)`; `np.median` of float32 is float32
+  (`pymath.pairwiseSumF32`, `meanF32`, `medianF32`).
+- **numpy's own float32 `exp` and `log`.** On x86-64, numpy runs them through
+  its AVX512F/AVX2 kernels (`loops_exponent_log.dispatch.c.src`), which are not
+  correctly rounded: `np.log` differs from the correctly rounded value on 7% of
+  inputs, `np.exp` on 40% of a detector map. They are lane-independent FMA
+  polynomials, so `pymath.npLogF32` / `npExpF32` port them exactly (with an exact
+  float32 FMA); tested bit-exact on 10⁶ inputs each. They matter for
+  `line_features` (two log columns feed the order model) and the detector
+  scores. On ARM, numpy has other kernels: the golden data is x86-64.
+- **`np.logaddexp`** (float32) is `npy_logaddexpf`, which calls libm's `expf`
+  and `log1pf`. glibc 2.39's are not correctly rounded either (24 + 12 of the
+  48,921 recorded order logits; 18 `log P` values differ by an ulp). The port
+  uses correctly rounded float32 instead (`pymath.logaddexpF32`): no order on
+  the fixtures changes (`decode_order` keeps a 1e-6 margin). Matching glibc
+  would need its `expf` (FMA variant) and `log1pf`.
+- **`np.arange` (float64)** fills `start + i * ((start + step) - start)`, so the
+  fine deskew search tries angles like `-1.1102230246251565e-16`, not 0
+  (`pipeline.npArange`). The golden `estimate_skew` angles show it.
+- **`np.argsort`** is an unstable (x86-simd-sort) quicksort. The port sorts
+  stably. Where the pipeline argsorts (XY-cut gaps, table rows by centre), tied
+  keys give the same cuts and groups in any order; only exact duplicate boxes in
+  one row could differ.
+- **Python `round(x, n)`** rounds the exact binary value half to even;
+  `toFixed` rounds ties up (`pystr.pyRoundTo` uses the exact decimal expansion).
+- **Python `str`.** `isdigit` includes superscripts, subscripts and circled
+  digits (Numeric_Type=Digit); `\s`, `strip()` and `split()` include
+  `\x1c`–`\x1f` and `\x85` but not `\ufeff`; `\b` and `\d` are Unicode-aware;
+  `len` and indexing count code points. `pystr.ts` covers these; the `\p{…}`
+  classes agree with Python 3.13 (Unicode 15.1) on every code point except
+  characters new in Unicode 16 (Node 22 knows them). Tested over both vocabularies.
+- **onnxruntime-web vs native.** With identical inputs, outputs differ in the
+  last float bits, so `round(conf, 4)` differs on 5 of ~600 lines across the
+  fixtures. Every box, text, block and markdown string is identical.
+- **Speed under Vitest.** Vitest's module transform turns each imported binding
+  into a property read, so per-pixel loops calling an imported `f32` ran 3–4x
+  slower in tests. Hot modules alias `Math.fround` locally.
+

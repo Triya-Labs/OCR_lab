@@ -375,14 +375,17 @@ export function warpAffineU8Replicate(
   return { width: w, height: h, data: out };
 }
 
-/** cv2.warpAffine(src, M, (w, h)) on float32 (INTER_LINEAR, BORDER_CONSTANT 0). */
+/**
+ * cv2.warpAffine(src, M, (w, h)) on float32 (INTER_LINEAR, BORDER_CONSTANT 0).
+ * `out` (w * h) is reused when given, to save allocations in loops.
+ */
 export function warpAffineF32Constant(
   src: GrayF32,
   M: readonly number[],
   lanes = WARP_SIMD_LANES,
+  out = new Float32Array(src.width * src.height),
 ): GrayF32 {
   const { width: w, height: h, data: S } = src;
-  const out = new Float32Array(w * h);
   const { m, vecEnd } = warpSetup(w, M, lanes);
   const [m0, m1, m2, m3, m4, m5] = m;
   for (let y = 0; y < h; y++) {
@@ -401,8 +404,11 @@ export function warpAffineF32Constant(
       }
       const ix = Math.floor(sx);
       const iy = Math.floor(sy);
-      // Fully outside (all four taps are border zeros): skip.
-      if (ix < -1 || ix >= w || iy < -1 || iy >= h) continue;
+      // Fully outside: all four taps are border zeros.
+      if (ix < -1 || ix >= w || iy < -1 || iy >= h) {
+        out[y * w + x] = 0;
+        continue;
+      }
       const fx = f32(sx - ix);
       const fy = f32(sy - iy);
       const in0 = iy >= 0;
