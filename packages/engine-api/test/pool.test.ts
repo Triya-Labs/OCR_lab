@@ -184,27 +184,30 @@ describe('PagePool', () => {
 });
 
 describe('poolPlan', () => {
-  it('follows architecture §5', () => {
-    expect(poolPlan({ hardwareConcurrency: 8, crossOriginIsolated: true })).toEqual({
+  it('runs one single-threaded worker per core (speed first), within the memory guard', () => {
+    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: true })).toEqual({
       workers: 4,
-      threadsPerWorker: 2,
-      maxPagePixels: 40e6,
-    });
-    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: true }).workers).toBe(2);
-    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: false })).toEqual({
-      workers: 3,
       threadsPerWorker: 1,
       maxPagePixels: 40e6,
     });
-    // memory guard: 4 GB -> 1024 MB budget -> 8 workers of 120 MB, capped at 4; 2 GB -> 4
+    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: false }).workers).toBe(4);
+    expect(poolPlan({ hardwareConcurrency: 32, crossOriginIsolated: true }).workers).toBe(8);
+    expect(poolPlan({ hardwareConcurrency: 1, crossOriginIsolated: true }).workers).toBe(1);
+    // 8 GB (the most browsers report): 4 GB for workers of 280 MB -> 14, capped at 8
     expect(
-      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 2 }),
-    ).toEqual({ workers: 4, threadsPerWorker: 2, maxPagePixels: 20e6 });
+      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 8 }).workers,
+    ).toBe(8);
+    // 4 GB: 2 GB -> 7 workers; and the page pixel cap is lowered
     expect(
-      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 0.5 }).workers,
+      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 4 }),
+    ).toEqual({
+      workers: 7,
+      threadsPerWorker: 1,
+      maxPagePixels: 20e6,
+    });
+    // 1 GB: 512 MB -> 1 worker
+    expect(
+      poolPlan({ hardwareConcurrency: 8, crossOriginIsolated: true, deviceMemory: 1 }).workers,
     ).toBe(1);
-    expect(poolPlan({ hardwareConcurrency: 1, crossOriginIsolated: true }).threadsPerWorker).toBe(
-      1,
-    );
   });
 });
