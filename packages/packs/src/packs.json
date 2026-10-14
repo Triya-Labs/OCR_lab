@@ -1,5 +1,5 @@
 {
-  "$comment": "Pack manifest: single source of truth for the app, the edge Worker and the Python reference tools. Upstreams pin a commit, never a branch or tag.",
+  "$comment": "Pack manifest: single source of truth for the app, the edge Worker and the Python reference tools. origin r2: served at /packs/<prefix>/<file> from R2, pulled through from the upstream (a commit, never a branch or tag). origin static: served at /runtime/<prefix>/<file> from the app's static assets, copied from node_modules at build time (packages/packs/test/runtime.test.ts keeps the hashes in sync with the pinned dependencies).",
   "upstreams": {
     "hf-indra": {
       "url": "https://huggingface.co/datalab-to/indra-ocr/resolve/d7c839c892bfe4b8993373db64c62f154d05d70b",
@@ -7,6 +7,38 @@
     }
   },
   "packs": [
+    {
+      "id": "runtime-ort@1.30.0",
+      "title": "ONNX Runtime Web 1.30.0 (WebAssembly, SIMD)",
+      "prefix": "ort@1.30.0",
+      "origin": "static",
+      "upstream": null,
+      "license": "MIT (ONNX Runtime)",
+      "optional": false,
+      "files": [
+        {
+          "name": "ort-wasm-simd-threaded.wasm",
+          "bytes": 14239897,
+          "sha256": "3398c10d07d229bd91b364548e130e0e51a8e5704b88c7c083ebbeb78842dee2"
+        }
+      ]
+    },
+    {
+      "id": "runtime-pdfium@2.15.1",
+      "title": "PDFium (WebAssembly) from @embedpdf/pdfium 2.15.1",
+      "prefix": "pdfium@2.15.1",
+      "origin": "static",
+      "upstream": null,
+      "license": "Apache-2.0 (PDFium), MIT (@embedpdf/pdfium)",
+      "optional": false,
+      "files": [
+        {
+          "name": "pdfium.wasm",
+          "bytes": 4646932,
+          "sha256": "5e4cd023c3dad4a895b3571ca573d3fc51bac6de48360d95283134385b954eaa"
+        }
+      ]
+    },
     {
       "id": "indra-core@v3.1",
       "title": "Indra OCR core models (detection, recognition, reading order, orientation)",
@@ -44,7 +76,8 @@
           "bytes": 14750,
           "sha256": "50c88a018a7ee322e89f6b09401b237beb0cd331685879405b3db48993950a5f"
         }
-      ]
+      ],
+      "origin": "r2"
     },
     {
       "id": "indra-cjk@v3.1",
@@ -63,7 +96,8 @@
           "bytes": 9255441,
           "sha256": "4cec840b55e1bb7f375daf30a2975404a867a71ac1a5bc5b1629c4909ce16baa"
         }
-      ]
+      ],
+      "origin": "r2"
     },
     {
       "id": "indra-math@v3.1",
@@ -97,7 +131,8 @@
           "bytes": 7797,
           "sha256": "85d9715fb8a77791b55ef89f57fb41e72eb3170ec58a7c3bee3b394268bf2b10"
         }
-      ]
+      ],
+      "origin": "r2"
     }
   ]
 }

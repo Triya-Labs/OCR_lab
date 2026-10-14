@@ -16,6 +16,7 @@ const pack: Pack = {
   id: 'p@1',
   title: 'p',
   prefix: 'p/1',
+  origin: 'r2',
   upstream: 'https://up/x',
   license: 'l',
   optional: false,

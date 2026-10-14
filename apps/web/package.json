@@ -10,7 +10,10 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@ocr-lab/ort": "workspace:*",
     "@ocr-lab/packs": "workspace:*",
+    "@ocr-lab/pdfium": "workspace:*",
+    "comlink": "4.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "workbox-precaching": "7.4.1",

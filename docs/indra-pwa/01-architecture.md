@@ -202,8 +202,14 @@ A **pack** is a versioned, immutable set of files with a manifest:
 }
 ```
 
-- **App shell** (HTML/JS/CSS/icons, < 1 MB) is precached by the service worker
-  at install, so the UI loads offline.
+- **App shell** (HTML/JS/CSS/icons, ≈ 0.5 MB including the engine worker) is
+  precached by the service worker at install, so the UI loads offline.
+- **Runtime packs** (ONNX Runtime and PDFium WASM, 18.9 MB) are static assets
+  under `/runtime/<pkg>@<version>/`, emitted from `node_modules` at build time.
+  **Model packs** come from R2 under `/packs/`. Both kinds go through the same
+  verified installer and the same cache. Each runtime is handed its verified
+  bytes directly (`env.wasm.wasmBinary`, `init({ wasmBinary })`), so no runtime
+  ever resolves a URL itself.
 - **"Make available offline"** (a first-run prompt, plus settings) downloads the
   required packs with a progress bar. Each file is streamed, its sha256
   verified, then `cache.put()` into `packs-v1`. Pack paths contain the version,

@@ -59,6 +59,8 @@ def model_dirs() -> dict[str, Path]:
     files = STORE / "files"
     files.mkdir(parents=True, exist_ok=True)
     for p in packs.values():
+        if p.get("origin") != "r2":
+            continue  # runtime packs (WASM) are not models
         base = data["upstreams"][p["upstream"]]["url"]
         for f in p["files"]:
             fetch(f"{base}/{f['name']}", files / f["name"], f["sha256"])

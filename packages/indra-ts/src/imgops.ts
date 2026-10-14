@@ -1,0 +1,498 @@
+// The OpenCV operations indra-ocr uses, reimplemented to match opencv-python
+// 5.0.0 (the reference's build) bit for bit where its code is portable:
+//   resize       INTER_AREA / INTER_LINEAR on uint8 (resize.cpp, C paths; the IPP
+//                path is off for these, since cv::ipp::useIPP_NotExact() is false)
+//   warpAffine   INTER_LINEAR, uint8 BORDER_REPLICATE and float32 BORDER_CONSTANT
+//                (warp_kernels.simd.hpp; see WARP_SIMD_LANES)
+//   connectedComponentsWithStats, connectivity 4
+//   getRotationMatrix2D, np.rot90
+// Ported from OpenCV (Apache-2.0); see docs/indra-pwa/04-python-to-ts-port-map.md §2.
+
+import { clampInt, f32, fmaF32, roundHalfEven } from './pymath';
+
+export interface GrayU8 {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export interface GrayF32 {
+  width: number;
+  height: number;
+  data: Float32Array;
+}
+
+const DBL_EPSILON = 2.220446049250313e-16;
+const COEF_BITS = 11; // INTER_RESIZE_COEF_BITS
+const COEF_SCALE = 1 << COEF_BITS;
+
+const sat8 = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+// ---------------------------------------------------------------------------
+// resize
+// ---------------------------------------------------------------------------
+
+export type Interp = 'area' | 'linear';
+
+/** cv2.resize(src, (dw, dh), interpolation=INTER_AREA | INTER_LINEAR) for uint8 gray. */
+export function resize(src: GrayU8, dw: number, dh: number, interp: Interp): GrayU8 {
+  const sw = src.width;
+  const sh = src.height;
+  if (dw <= 0 || dh <= 0) throw new Error(`resize to ${dw}x${dh}`);
+  if (dw === sw && dh === sh) return { width: sw, height: sh, data: src.data.slice() };
+  const invX = dw / sw;
+  const invY = dh / sh;
+  const scaleX = 1 / invX;
+  const scaleY = 1 / invY;
+  const iscaleX = roundHalfEven(scaleX);
+  const iscaleY = roundHalfEven(scaleY);
+  const areaFast =
+    Math.abs(scaleX - iscaleX) < DBL_EPSILON && Math.abs(scaleY - iscaleY) < DBL_EPSILON;
+  let mode = interp;
+  // At exactly 2x down, OpenCV's INTER_LINEAR is the fast area path.
+  if (mode === 'linear' && areaFast && iscaleX === 2 && iscaleY === 2) mode = 'area';
+  if (mode === 'area' && scaleX >= 1 && scaleY >= 1) {
+    return areaFast
+      ? resizeAreaFast(src, dw, dh, iscaleX, iscaleY)
+      : resizeArea(src, dw, dh, scaleX, scaleY);
+  }
+  return resizeLinear(src, dw, dh, invX, invY, scaleX, scaleY, mode === 'area');
+}
+
+/** resizeAreaFast_ (integer scale). 2x2 uses (a+b+c+d+2)>>2; other scales sum*float(1/area), rounded half-even. */
+function resizeAreaFast(src: GrayU8, dw: number, dh: number, kx: number, ky: number): GrayU8 {
+  const { width: sw, height: sh, data: S } = src;
+  const D = new Uint8Array(dw * dh);
+  const area = kx * ky;
+  const scale = f32(1 / area);
+  const dwidth1 = Math.trunc(sw / kx);
+  for (let dy = 0; dy < dh; dy++) {
+    const sy0 = dy * ky;
+    const row = dy * dw;
+    if (sy0 >= sh) continue; // zeros
+    const w = sy0 + ky <= sh ? dwidth1 : 0;
+    let dx = 0;
+    if (kx === 2 && ky === 2) {
+      for (; dx < w; dx++) {
+        const i = sy0 * sw + dx * 2;
+        D[row + dx] = (S[i]! + S[i + 1]! + S[i + sw]! + S[i + sw + 1]! + 2) >> 2;
+      }
+    } else {
+      for (; dx < w; dx++) {
+        let sum = 0;
+        for (let yy = 0; yy < ky; yy++) {
+          const base = (sy0 + yy) * sw + dx * kx;
+          for (let xx = 0; xx < kx; xx++) sum += S[base + xx]!;
+        }
+        D[row + dx] = sat8(roundHalfEven(f32(f32(sum) * scale)));
+      }
+    }
+    for (; dx < dw; dx++) {
+      // partial cells at the right/bottom edge
+      let sum = 0;
+      let count = 0;
+      const sx0 = dx * kx;
+      if (sx0 >= sw) {
+        D[row + dx] = 0;
+      }
+      for (let yy = 0; yy < ky && sy0 + yy < sh; yy++) {
+        for (let xx = 0; xx < kx && sx0 + xx < sw; xx++) {
+          sum += S[(sy0 + yy) * sw + sx0 + xx]!;
+          count++;
+        }
+      }
+      D[row + dx] = sat8(roundHalfEven(f32(f32(sum) / count)));
+    }
+  }
+  return { width: dw, height: dh, data: D };
+}
+
+interface AreaTab {
+  di: Int32Array;
+  si: Int32Array;
+  alpha: Float32Array;
+  n: number;
+}
+
+/** computeResizeAreaTab (cn = 1). */
+function areaTab(ssize: number, dsize: number, scale: number): AreaTab {
+  const di = new Int32Array(ssize * 2 + 2);
+  const si = new Int32Array(ssize * 2 + 2);
+  const alpha = new Float32Array(ssize * 2 + 2);
+  let k = 0;
+  for (let dx = 0; dx < dsize; dx++) {
+    const fsx1 = dx * scale;
+    const fsx2 = fsx1 + scale;
+    const cellWidth = Math.min(scale, ssize - fsx1);
+    let sx1 = Math.ceil(fsx1);
+    let sx2 = Math.floor(fsx2);
+    sx2 = Math.min(sx2, ssize - 1);
+    sx1 = Math.min(sx1, sx2);
+    if (sx1 - fsx1 > 1e-3) {
+      di[k] = dx;
+      si[k] = sx1 - 1;
+      alpha[k++] = (sx1 - fsx1) / cellWidth;
+    }
+    for (let sx = sx1; sx < sx2; sx++) {
+      di[k] = dx;
+      si[k] = sx;
+      alpha[k++] = 1.0 / cellWidth;
+    }
+    if (fsx2 - sx2 > 1e-3) {
+      di[k] = dx;
+      si[k] = sx2;
+      alpha[k++] = Math.min(Math.min(fsx2 - sx2, 1), cellWidth) / cellWidth;
+    }
+  }
+  return { di, si, alpha, n: k };
+}
+
+/** resizeArea_<uchar, float>: separable weighted box filter, float32 accumulation. */
+function resizeArea(src: GrayU8, dw: number, dh: number, scaleX: number, scaleY: number): GrayU8 {
+  const { width: sw, height: sh, data: S } = src;
+  const xt = areaTab(sw, dw, scaleX);
+  const yt = areaTab(sh, dh, scaleY);
+  const D = new Uint8Array(dw * dh);
+  const buf = new Float32Array(dw);
+  const sum = new Float32Array(dw);
+  let prevDy = yt.di[0]!;
+  for (let j = 0; j < yt.n; j++) {
+    const beta = yt.alpha[j]!;
+    const dy = yt.di[j]!;
+    const rowOff = yt.si[j]! * sw;
+    buf.fill(0);
+    for (let k = 0; k < xt.n; k++) {
+      const d = xt.di[k]!;
+      buf[d] = f32(buf[d]! + f32(S[rowOff + xt.si[k]!]! * xt.alpha[k]!));
+    }
+    if (dy !== prevDy) {
+      store(prevDy);
+      for (let x = 0; x < dw; x++) sum[x] = f32(beta * buf[x]!);
+      prevDy = dy;
+    } else {
+      for (let x = 0; x < dw; x++) sum[x] = f32(sum[x]! + f32(beta * buf[x]!));
+    }
+  }
+  store(prevDy);
+  return { width: dw, height: dh, data: D };
+
+  function store(dy: number): void {
+    const row = dy * dw;
+    for (let x = 0; x < dw; x++) D[row + x] = sat8(roundHalfEven(sum[x]!));
+  }
+}
+
+/** Linear coefficients for one axis: source index and fixed-point weights (resize.cpp). */
+function linearCoeffs(
+  ssize: number,
+  dsize: number,
+  scale: number,
+  inv: number,
+  areaMode: boolean,
+  clampSource: boolean,
+): { ofs: Int32Array; a0: Int32Array; a1: Int32Array } {
+  const ofs = new Int32Array(dsize);
+  const a0 = new Int32Array(dsize);
+  const a1 = new Int32Array(dsize);
+  for (let d = 0; d < dsize; d++) {
+    let s: number;
+    let fr: number;
+    if (!areaMode) {
+      fr = f32((d + 0.5) * scale - 0.5);
+      s = Math.floor(fr);
+      fr = f32(fr - s);
+    } else {
+      s = Math.floor(d * scale);
+      fr = f32(d + 1 - (s + 1) * inv);
+      fr = fr <= 0 ? 0 : f32(fr - Math.floor(fr));
+    }
+    if (clampSource) {
+      if (s < 0) {
+        fr = 0;
+        s = 0;
+      }
+      if (s >= ssize - 1) {
+        fr = 0;
+        s = ssize - 1;
+      }
+    }
+    ofs[d] = s;
+    a0[d] = roundHalfEven(f32(f32(1 - fr) * COEF_SCALE));
+    a1[d] = roundHalfEven(f32(fr * COEF_SCALE));
+  }
+  return { ofs, a0, a1 };
+}
+
+/** resizeGeneric_ with HResizeLinear<uchar,int,short> and the uint8 VResizeLinear specialization. */
+function resizeLinear(
+  src: GrayU8,
+  dw: number,
+  dh: number,
+  invX: number,
+  invY: number,
+  scaleX: number,
+  scaleY: number,
+  areaMode: boolean,
+): GrayU8 {
+  const { width: sw, height: sh, data: S } = src;
+  const xc = linearCoeffs(sw, dw, scaleX, invX, areaMode, true);
+  const yc = linearCoeffs(sh, dh, scaleY, invY, areaMode, false);
+  // Horizontal pass per source row, computed lazily and cached.
+  const cache = new Map<number, Int32Array>();
+  const hrow = (sy: number): Int32Array => {
+    let r = cache.get(sy);
+    if (r) return r;
+    r = new Int32Array(dw);
+    const base = sy * sw;
+    for (let dx = 0; dx < dw; dx++) {
+      const sx = xc.ofs[dx]!;
+      r[dx] =
+        sx >= sw - 1
+          ? S[base + sx]! * COEF_SCALE
+          : S[base + sx]! * xc.a0[dx]! + S[base + sx + 1]! * xc.a1[dx]!;
+    }
+    if (cache.size > 4) cache.delete(cache.keys().next().value!);
+    cache.set(sy, r);
+    return r;
+  };
+  const D = new Uint8Array(dw * dh);
+  for (let dy = 0; dy < dh; dy++) {
+    const sy0 = yc.ofs[dy]!;
+    const r0 = hrow(clampInt(sy0, 0, sh - 1));
+    const r1 = hrow(clampInt(sy0 + 1, 0, sh - 1));
+    const b0 = yc.a0[dy]!;
+    const b1 = yc.a1[dy]!;
+    const row = dy * dw;
+    for (let x = 0; x < dw; x++) {
+      D[row + x] = ((((b0 * (r0[x]! >> 4)) >> 16) + ((b1 * (r1[x]! >> 4)) >> 16) + 2) >> 2) & 0xff;
+    }
+  }
+  return { width: dw, height: dh, data: D };
+}
+
+// ---------------------------------------------------------------------------
+// Rotation and warpAffine
+// ---------------------------------------------------------------------------
+
+/** cv2.getRotationMatrix2D(center, angle, scale) as [m00, m01, m02, m10, m11, m12] (float64). */
+export function rotationMatrix2D(cx: number, cy: number, angleDeg: number, scale = 1): number[] {
+  // The C++ API takes Point2f: the centre is float32.
+  const x = f32(cx);
+  const y = f32(cy);
+  const a = (angleDeg * Math.PI) / 180;
+  const alpha = Math.cos(a) * scale;
+  const beta = Math.sin(a) * scale;
+  return [alpha, beta, (1 - alpha) * x - beta * y, -beta, alpha, beta * x + (1 - alpha) * y];
+}
+
+/**
+ * Pixels per SIMD step of OpenCV's new warp kernels (2 x float32 lanes) in the
+ * x86-64 wheels' AVX2 dispatch: x < floor(cols/16)*16 take the vector formula, the
+ * rest the scalar tail. Both use fused multiply-adds there (vector v_fma, and the
+ * tail's `x*M0 + y*M1 + M2` and `p0 + f*(p1-p0)` contracted by the compiler), which
+ * reproduces opencv-python 5.0.0 bit for bit (golden/_imgops: 0 differing pixels
+ * at 16 and 32 lanes).
+ */
+export const WARP_SIMD_LANES = 16;
+
+function invertAffine(M: readonly number[]): number[] {
+  const m = M.slice();
+  let D = m[0]! * m[4]! - m[1]! * m[3]!;
+  D = D !== 0 ? 1 / D : 0;
+  const A11 = m[4]! * D;
+  const A22 = m[0]! * D;
+  m[0] = A11;
+  m[1]! *= -D;
+  m[3]! *= -D;
+  m[4] = A22;
+  const b1 = -m[0] * m[2]! - m[1]! * m[5]!;
+  const b2 = -m[3]! * m[2]! - m[4] * m[5]!;
+  m[2] = b1;
+  m[5] = b2;
+  return m;
+}
+
+type Fetch = (ix: number, iy: number) => number;
+
+function warpLinear(
+  width: number,
+  height: number,
+  M: readonly number[],
+  fetch: Fetch,
+  store: (i: number, v: number) => void,
+  lanes: number,
+): void {
+  const m = invertAffine(M).map(f32);
+  const [m0, m1, m2, m3, m4, m5] = m as [number, number, number, number, number, number];
+  const vecEnd = Math.floor(width / lanes) * lanes;
+  for (let y = 0; y < height; y++) {
+    const Mx = f32(f32(y * m1) + m2);
+    const My = f32(f32(y * m4) + m5);
+    for (let x = 0; x < width; x++) {
+      const vec = x < vecEnd;
+      let sx: number, sy: number;
+      if (vec) {
+        sx = fmaF32(m0, x, Mx);
+        sy = fmaF32(m3, x, My);
+      } else {
+        sx = f32(fmaF32(x, m0, f32(y * m1)) + m2);
+        sy = f32(fmaF32(x, m3, f32(y * m4)) + m5);
+      }
+      const ix = Math.floor(sx);
+      const iy = Math.floor(sy);
+      const fx = f32(sx - ix);
+      const fy = f32(sy - iy);
+      const p00 = fetch(ix, iy);
+      const p01 = fetch(ix + 1, iy);
+      const p10 = fetch(ix, iy + 1);
+      const p11 = fetch(ix + 1, iy + 1);
+      const v0 = fmaF32(fx, f32(p01 - p00), p00);
+      const v1 = fmaF32(fx, f32(p11 - p10), p10);
+      store(y * width + x, fmaF32(fy, f32(v1 - v0), v0));
+    }
+  }
+}
+
+/** cv2.warpAffine(src, M, (w, h), flags=INTER_LINEAR, borderMode=BORDER_REPLICATE) on uint8. */
+export function warpAffineU8Replicate(
+  src: GrayU8,
+  M: readonly number[],
+  lanes = WARP_SIMD_LANES,
+): GrayU8 {
+  const { width: w, height: h, data: S } = src;
+  const out = new Uint8Array(w * h);
+  warpLinear(
+    w,
+    h,
+    M,
+    (ix, iy) => S[clampInt(iy, 0, h - 1) * w + clampInt(ix, 0, w - 1)]!,
+    (i, v) => (out[i] = sat8(roundHalfEven(v))),
+    lanes,
+  );
+  return { width: w, height: h, data: out };
+}
+
+/** cv2.warpAffine(src, M, (w, h)) on float32 (INTER_LINEAR, BORDER_CONSTANT 0). */
+export function warpAffineF32Constant(
+  src: GrayF32,
+  M: readonly number[],
+  lanes = WARP_SIMD_LANES,
+): GrayF32 {
+  const { width: w, height: h, data: S } = src;
+  const out = new Float32Array(w * h);
+  warpLinear(
+    w,
+    h,
+    M,
+    (ix, iy) => (ix >= 0 && ix < w && iy >= 0 && iy < h ? S[iy * w + ix]! : 0),
+    (i, v) => (out[i] = v),
+    lanes,
+  );
+  return { width: w, height: h, data: out };
+}
+
+/** np.rot90(img, k): k quarter turns counter-clockwise (negative k: clockwise). */
+export function rot90(src: GrayU8, k: number): GrayU8 {
+  const t = ((k % 4) + 4) % 4;
+  const { width: w, height: h, data: S } = src;
+  if (t === 0) return { width: w, height: h, data: S.slice() };
+  if (t === 2) {
+    const out = new Uint8Array(w * h);
+    for (let i = 0, n = w * h; i < n; i++) out[i] = S[n - 1 - i]!;
+    return { width: w, height: h, data: out };
+  }
+  const out = new Uint8Array(w * h); // new size: h wide, w high
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // counter-clockwise (t=1): new(r, c) = old(c, w-1-r); clockwise (t=3): new(r, c) = old(h-1-c, r)
+      const idx = t === 1 ? (w - 1 - x) * h + y : x * h + (h - 1 - y);
+      out[idx] = S[y * w + x]!;
+    }
+  }
+  return { width: h, height: w, data: out };
+}
+
+// ---------------------------------------------------------------------------
+// Connected components
+// ---------------------------------------------------------------------------
+
+export interface Components {
+  /** Number of labels including the background (label 0). */
+  n: number;
+  labels: Int32Array;
+  /** Per label: left, top, width, height, area (cv2.CC_STAT_* order). */
+  stats: Int32Array;
+}
+
+/**
+ * cv2.connectedComponentsWithStats(mask, connectivity=4). Labels are numbered in
+ * raster order of each component's first pixel, as OpenCV's two-pass labelling
+ * (union to the smaller label, then flattening) numbers them.
+ */
+export function connectedComponents4(mask: Uint8Array, width: number, height: number): Components {
+  const labels = new Int32Array(width * height);
+  const parent: number[] = [0];
+  const find = (a: number): number => {
+    while (parent[a]! !== a) {
+      parent[a] = parent[parent[a]!]!;
+      a = parent[a]!;
+    }
+    return a;
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (!mask[i]) continue;
+      const up = y > 0 ? labels[i - width]! : 0;
+      const left = x > 0 ? labels[i - 1]! : 0;
+      if (!up && !left) {
+        const l = parent.length;
+        parent.push(l);
+        labels[i] = l;
+      } else if (up && left) {
+        const a = find(up);
+        const b = find(left);
+        const r = Math.min(a, b);
+        parent[a] = r;
+        parent[b] = r;
+        labels[i] = r;
+      } else {
+        labels[i] = up || left;
+      }
+    }
+  }
+  // Flatten: consecutive labels in order of each root's provisional label.
+  const final = new Int32Array(parent.length);
+  let n = 1;
+  for (let l = 1; l < parent.length; l++) final[l] = find(l) === l ? n++ : final[find(l)]!;
+  const stats = new Int32Array(n * 5);
+  for (let l = 0; l < n; l++) {
+    stats[l * 5] = width; // left (min)
+    stats[l * 5 + 1] = height; // top (min)
+    stats[l * 5 + 2] = -1; // right (max), converted to width below
+    stats[l * 5 + 3] = -1; // bottom (max)
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const l = labels[i] ? final[labels[i]!]! : 0;
+      labels[i] = l;
+      const s = l * 5;
+      if (x < stats[s]!) stats[s] = x;
+      if (y < stats[s + 1]!) stats[s + 1] = y;
+      if (x > stats[s + 2]!) stats[s + 2] = x;
+      if (y > stats[s + 3]!) stats[s + 3] = y;
+      stats[s + 4]!++;
+    }
+  }
+  for (let l = 0; l < n; l++) {
+    const s = l * 5;
+    if (stats[s + 4] === 0) {
+      stats[s] = stats[s + 1] = stats[s + 2] = stats[s + 3] = 0;
+      continue;
+    }
+    stats[s + 2] = stats[s + 2]! - stats[s]! + 1;
+    stats[s + 3] = stats[s + 3]! - stats[s + 1]! + 1;
+  }
+  return { n, labels, stats };
+}

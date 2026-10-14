@@ -5,7 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./browser": "./src/browser.ts"
+    "./browser": "./src/browser.ts",
+    "./runtime-sources": {
+      "types": "./runtime-sources.d.mts",
+      "default": "./runtime-sources.mjs"
+    }
   },
   "scripts": {
     "typecheck": "tsc -p ."

@@ -35,10 +35,13 @@ registerRoute(
   },
 );
 
-// Pack files: cache first. Only the installer writes them (after sha256 checks).
+// Pack files (models from R2, WASM runtimes from static assets): cache first. Only
+// the installer writes them, after their sha256 checks out.
 registerRoute(
   ({ url, request }) =>
-    sameOrigin(url) && url.pathname.startsWith('/packs/') && request.method === 'GET',
+    sameOrigin(url) &&
+    (url.pathname.startsWith('/packs/') || url.pathname.startsWith('/runtime/')) &&
+    request.method === 'GET',
   async ({ request, url }) => {
     const hit = await (await caches.open(PACKS_CACHE)).match(url.pathname);
     return hit ?? fetch(request);

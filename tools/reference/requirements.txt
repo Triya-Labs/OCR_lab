@@ -6,7 +6,10 @@ indra-ocr==0.3.1
 onnxruntime==1.30.0
 numpy==2.5.3
 opencv-python-headless==5.0.0.93
-pypdfium2==5.13.0
+# pypdfium2 5.14.0 (PDFium 156) is newer than two weeks on purpose: it matches the
+# PDFium WASM build the app ships (@embedpdf/pdfium 2.15.1). PDFium 153 orders
+# right-to-left text-page chars differently (see packages/pdfium tests).
+pypdfium2==5.14.0
 huggingface_hub==2.0.0
 # fixture generation only
 reportlab==5.0.1

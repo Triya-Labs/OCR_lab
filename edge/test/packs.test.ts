@@ -10,6 +10,7 @@ const pack: Pack = {
   id: 'test@1',
   title: 't',
   prefix: 'test/1',
+  origin: 'r2',
   upstream: 'https://up.example/c0ffee',
   license: 'x',
   optional: false,

@@ -9,8 +9,14 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 ## Layout
 - `apps/web`: the PWA (Vite + React + TS). `src/sw.ts` is the service worker
   (precached shell; it only reads the packs cache).
-- `packages/packs`: pack manifest (pinned model files + sha256) and the browser
-  installer (`@ocr-lab/packs/browser`).
+- `packages/packs`: pack manifest (`src/packs.json`: model packs from R2, runtime
+  packs from static assets, all pinned by sha256) and the browser installer.
+- `packages/pdfium`, `packages/ort`: PDFium WASM and onnxruntime-web wrappers,
+  verified against pypdfium2 and native ORT.
+- `packages/indra-ts`: the TypeScript port of indra-ocr (DOM-free). `imgops.ts`
+  is bit-exact with OpenCV 5.0.0.
+- `packages/golden`: test-only access to fixtures and golden data.
+- `apps/web/src/workers/engine.worker.ts`: PDFium + ORT in a worker (Comlink).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
@@ -23,7 +29,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 ## Commands
 - `pnpm install`, `pnpm dev` (Vite), `pnpm preview` (build + wrangler dev with
   local R2)
-- `pnpm typecheck`, `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
+- `pnpm models` (fetch model files for Node tests), `pnpm typecheck`,
+  `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
   wrangler dev; `E2E_NETWORK=1` also tests pulling models from Hugging Face)
 - `pnpm format` before committing (CI runs `format:check`)
 - Reference oracle (Python): see `tools/reference/README.md` (`make_golden.py`,
