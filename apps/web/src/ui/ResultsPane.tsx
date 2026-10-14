@@ -5,14 +5,22 @@ import {
   documentText,
   type PageResult,
 } from '@ocr-lab/engine-api';
+import {
+  documentChunks,
+  documentHtml,
+  documentJson,
+  exportDoc,
+  type ExportDoc,
+} from '@ocr-lab/formats';
 import type { OcrState } from '../hooks/useOcr';
 import { renderMarkdown } from '../markdown';
-import { baseName, copyText, downloadText } from '../download';
+import { baseName, copyText, downloadBlob, downloadText } from '../download';
+import { EXPORTS, exportFile, unavailable, type ExportKind, type PdfSource } from '../export';
+import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
 import { LOW_CONF, blockColor } from './blocks';
 
 const TABS = ['Preview', 'Markdown', 'HTML', 'JSON', 'Chunks', 'Text', 'Lines', 'Timings'] as const;
 type Tab = (typeof TABS)[number];
-const LATER: Tab[] = ['HTML', 'Chunks'];
 
 interface Props {
   ocr: OcrState;
@@ -20,11 +28,21 @@ interface Props {
   page: number;
   selected: { page: number; block: number } | null;
   onSelect: (page: number, block: number | null) => void;
+  /** The open PDF, when the results are a run of it (for the searchable PDF). */
+  pdf: PdfSource | null;
 }
 
 type Active = Exclude<OcrState, { status: 'idle' }>;
 
-export function ResultsPane({ ocr, page, selected, onSelect }: Props) {
+/** The run's done pages, in order, as every exporter reads them. */
+function useExportDoc(ocr: Active): ExportDoc {
+  return useMemo(
+    () => exportDoc(ocr.run, ocr.info.fileName, INDRA_ENGINE_ID, ocr.info.options),
+    [ocr.run, ocr.info],
+  );
+}
+
+export function ResultsPane({ ocr, page, selected, onSelect, pdf }: Props) {
   const [tab, setTab] = useState<Tab>('Preview');
   return (
     <section className="results" aria-label="Results">
@@ -36,7 +54,6 @@ export function ResultsPane({ ocr, page, selected, onSelect }: Props) {
             aria-selected={t === tab}
             className={t === tab ? 'tab active' : 'tab'}
             onClick={() => setTab(t)}
-            title={LATER.includes(t) ? 'Arrives with the output formats (stage S8)' : undefined}
           >
             {t}
           </button>
@@ -47,13 +64,12 @@ export function ResultsPane({ ocr, page, selected, onSelect }: Props) {
           <p className="muted">Results for each page stream in here once the OCR engine runs.</p>
         ) : (
           <>
-            <OcrSummary ocr={ocr} />
-            {LATER.includes(tab) && (
-              <p className="muted">The {tab} output arrives with the output formats (stage S8).</p>
-            )}
+            <OcrSummary ocr={ocr} pdf={pdf} />
             {tab === 'Preview' && <PagesView ocr={ocr} selected={selected} onSelect={onSelect} />}
             {tab === 'Markdown' && <PagesView ocr={ocr} raw selected={null} onSelect={onSelect} />}
-            {tab === 'JSON' && <WholeDocument ocr={ocr} kind="jsonl" />}
+            {tab === 'HTML' && <WholeDocument ocr={ocr} kind="html" />}
+            {tab === 'JSON' && <JsonView ocr={ocr} />}
+            {tab === 'Chunks' && <WholeDocument ocr={ocr} kind="chunks" />}
             {tab === 'Text' && <WholeDocument ocr={ocr} kind="text" />}
             {tab === 'Lines' && (
               <LinesView ocr={ocr} page={page} selected={selected} onSelect={onSelect} />
@@ -66,7 +82,7 @@ export function ResultsPane({ ocr, page, selected, onSelect }: Props) {
   );
 }
 
-function OcrSummary({ ocr }: { ocr: Active }) {
+function OcrSummary({ ocr, pdf }: { ocr: Active; pdf: PdfSource | null }) {
   const { run } = ocr;
   const total = run.order.length;
   const label =
@@ -77,17 +93,87 @@ function OcrSummary({ ocr }: { ocr: Active }) {
         : ocr.status === 'cancelled'
           ? `cancelled: ${run.done}/${total} pages done`
           : `error: ${ocr.message}`;
-  const name = baseName(ocr.info.fileName);
   return (
     <div className="ocr-summary-row">
       <p className="ocr-summary" data-testid="ocr-status" data-status={ocr.status}>
         {label}
       </p>
       <span className="spacer" />
-      <CopyButton text={() => documentMarkdown(run)} />
-      <button onClick={() => downloadText(`${name}.md`, documentMarkdown(run), 'text/markdown')}>
-        Download .md
+      <CopyButton text={() => documentMarkdown(run)} label="Copy markdown" />
+      <ExportMenu ocr={ocr} pdf={pdf} />
+    </div>
+  );
+}
+
+/** Every output format as a local download; the binary ones load on first use. */
+function ExportMenu({ ocr, pdf }: { ocr: Active; pdf: PdfSource | null }) {
+  const doc = useExportDoc(ocr);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<ExportKind | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const run = async (kind: ExportKind) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      const f = await exportFile(kind, doc, pdf);
+      downloadBlob(f.name, f.blob);
+      setOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="export" ref={root}>
+      <button
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={!doc.pages.length}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Export ▾
       </button>
+      {open && (
+        <div className="export-menu" role="menu" aria-label="Export">
+          {EXPORTS.map((x) => {
+            const why = unavailable(x.kind, doc, pdf);
+            return (
+              <button
+                key={x.kind}
+                role="menuitem"
+                data-export={x.kind}
+                disabled={!!why || busy !== null}
+                title={why ?? x.hint}
+                onClick={() => void run(x.kind)}
+              >
+                <span>{busy === x.kind ? `${x.label}…` : x.label}</span>
+                <span className="muted small">{why ?? x.hint}</span>
+              </button>
+            );
+          })}
+          {error && (
+            <p className="error small" role="alert">
+              {error}
+            </p>
+          )}
+          <p className="muted small">Files are made on this device; nothing is uploaded.</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -221,37 +307,97 @@ function PagePreview({
   );
 }
 
-/** The whole document so far in one native format, with copy and download. */
-function WholeDocument({ ocr, kind }: { ocr: Active; kind: 'jsonl' | 'text' }) {
-  const text = useMemo(
-    () => (kind === 'jsonl' ? documentJsonl(ocr.run, ocr.info.fileName) : documentText(ocr.run)),
-    [ocr.run, ocr.info.fileName, kind],
-  );
+type WholeKind = 'jsonl' | 'text' | 'html' | 'json' | 'chunks';
+
+const WHOLE: Record<WholeKind, { note: string; ext: string; type: string }> = {
+  jsonl: {
+    note: 'Indra JSONL: one object per page, as indra-ocr --format json writes it',
+    ext: 'jsonl',
+    type: 'application/jsonl',
+  },
+  text: {
+    note: 'Plain text: one line per detected line, pages separated by a blank line',
+    ext: 'txt',
+    type: 'text/plain',
+  },
+  html: {
+    note: 'HTML: a standalone document, Datalab-style blocks (the Preview tab shows it rendered)',
+    ext: 'html',
+    type: 'text/html',
+  },
+  json: {
+    note: 'JSON block tree: Datalab/marker blocks with ids, PDF-point boxes and section hierarchy',
+    ext: 'json',
+    type: 'application/json',
+  },
+  chunks: {
+    note: "Chunks: the top-level blocks, flat, as Datalab's chunk output (for RAG)",
+    ext: 'chunks.json',
+    type: 'application/json',
+  },
+};
+
+/** The whole document so far in one format, with copy and download. */
+function WholeDocument({ ocr, kind }: { ocr: Active; kind: WholeKind }) {
+  const doc = useExportDoc(ocr);
+  const text = useMemo(() => {
+    switch (kind) {
+      case 'jsonl':
+        return documentJsonl(ocr.run, ocr.info.fileName);
+      case 'text':
+        return documentText(ocr.run);
+      case 'html':
+        return documentHtml(doc).trimEnd();
+      case 'json':
+        return JSON.stringify(documentJson(doc), null, 2);
+      case 'chunks':
+        return JSON.stringify(documentChunks(doc), null, 2);
+    }
+  }, [ocr.run, ocr.info.fileName, doc, kind]);
+  const { note, ext, type } = WHOLE[kind];
   const name = baseName(ocr.info.fileName);
   return (
     <div className="whole">
       <div className="whole-bar">
-        <span className="muted small">
-          {kind === 'jsonl'
-            ? 'Indra JSONL: one object per page, as indra-ocr --format json writes it'
-            : 'Plain text: one line per detected line, pages separated by a blank line'}
-        </span>
+        <span className="muted small">{note}</span>
         <span className="spacer" />
         <CopyButton text={() => text} />
-        <button
-          onClick={() =>
-            kind === 'jsonl'
-              ? downloadText(`${name}.jsonl`, text + '\n', 'application/jsonl')
-              : downloadText(`${name}.txt`, text + '\n')
-          }
-        >
-          Download .{kind === 'jsonl' ? 'jsonl' : 'txt'}
+        <button onClick={() => downloadText(`${name}.${ext}`, text + '\n', type)}>
+          Download .{ext}
         </button>
       </div>
       <pre className="md" data-testid={`result-${kind}`}>
         {text}
       </pre>
     </div>
+  );
+}
+
+/** JSON: Indra's own JSONL or the Datalab block tree. */
+function JsonView({ ocr }: { ocr: Active }) {
+  const [kind, setKind] = useState<'jsonl' | 'json'>('jsonl');
+  return (
+    <>
+      <div className="seg" role="radiogroup" aria-label="JSON format">
+        {(
+          [
+            ['jsonl', 'Indra JSONL'],
+            ['json', 'Datalab block tree'],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k}>
+            <input
+              type="radio"
+              name="json-format"
+              checked={kind === k}
+              onChange={() => setKind(k)}
+            />{' '}
+            {label}
+          </label>
+        ))}
+      </div>
+      <WholeDocument ocr={ocr} kind={kind} />
+    </>
   );
 }
 

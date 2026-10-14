@@ -47,6 +47,11 @@ export function tablesCsv(doc: ExportDoc): { name: string; csv: string }[] {
   }));
 }
 
+/** Several CSV files in one ZIP. */
+export function csvZip(files: { name: string; csv: string }[], opts: ZipOptions = {}): Uint8Array {
+  return zip(Object.fromEntries(files.map((f) => [f.name, f.csv])), opts);
+}
+
 /** A1-style column letters (0 → A, 26 → AA). */
 export function colName(c: number): string {
   let s = '';

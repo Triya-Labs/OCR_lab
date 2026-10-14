@@ -14,6 +14,9 @@ importers:
       '@types/node':
         specifier: 22.20.4
         version: 22.20.4
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       prettier:
         specifier: 3.9.9
         version: 3.9.9
@@ -32,6 +35,9 @@ importers:
       '@ocr-lab/engine-api':
         specifier: workspace:*
         version: link:../../packages/engine-api
+      '@ocr-lab/formats':
+        specifier: workspace:*
+        version: link:../../packages/formats
       '@ocr-lab/indra-ts':
         specifier: workspace:*
         version: link:../../packages/indra-ts
