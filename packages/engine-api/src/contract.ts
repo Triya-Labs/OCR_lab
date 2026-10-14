@@ -6,8 +6,13 @@ export type Box = [number, number, number, number];
 
 export type Mode = 'auto' | 'ocr' | 'text';
 
+/** The lab's engines (S10): Indra OCR, and Tesseract to compare with. */
+export type EngineId = 'indra' | 'tesseract';
+
 /** Options mirror indra-ocr's Python API one to one, plus lab-only extras. */
 export interface EngineOptions {
+  /** Which engine reads the pages (default Indra). Tesseract uses only dpi and maxPagePixels. */
+  engine?: EngineId;
   mode: Mode;
   /** Render resolution for OCR and detection (Python default 200). */
   dpi: number;

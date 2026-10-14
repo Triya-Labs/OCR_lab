@@ -93,12 +93,14 @@ export function App() {
     if (block !== null) setPage(p);
   }, []);
   const coreInstalled = complete('indra-core@v3.1');
+  const tesseractInstalled = complete('runtime-tesseract@7.0.0');
+  const engineId = options.engine === 'tesseract' && tesseractInstalled ? 'tesseract' : 'indra';
   const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
   const pagesError = range && 'error' in range ? range.error : null;
   const runBlocked =
     doc.status !== 'open'
       ? 'Open a PDF first'
-      : !coreInstalled
+      : engineId === 'indra' && !coreInstalled
         ? 'Download the core models first (Make available offline)'
         : pagesError
           ? `Pages: ${pagesError}`
@@ -113,6 +115,7 @@ export function App() {
       {
         ...ENGINE_DEFAULTS,
         ...engine,
+        engine: engineId,
         math: options.math && complete('indra-math@v3.1'),
         cjk: options.cjk && complete('indra-cjk@v3.1'),
         maxPagePixels: devicePlan().maxPagePixels,
@@ -137,6 +140,7 @@ export function App() {
         onOptions={setOptions}
         cjkInstalled={complete('indra-cjk@v3.1')}
         mathInstalled={complete('indra-math@v3.1')}
+        tesseractInstalled={tesseractInstalled}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
         pagesError={pagesError}

@@ -17,6 +17,7 @@ import { renderMarkdown } from '../markdown';
 import { baseName, copyText, downloadBlob, downloadText } from '../download';
 import { EXPORTS, exportFile, unavailable, type ExportKind, type PdfSource } from '../export';
 import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
+import { TESSERACT_ENGINE_ID } from '../runtime/tesseract-engine';
 import { LOW_CONF, blockColor } from './blocks';
 
 const TABS = ['Preview', 'Markdown', 'HTML', 'JSON', 'Chunks', 'Text', 'Lines', 'Timings'] as const;
@@ -37,7 +38,13 @@ type Active = Exclude<OcrState, { status: 'idle' }>;
 /** The run's done pages, in order, as every exporter reads them. */
 function useExportDoc(ocr: Active): ExportDoc {
   return useMemo(
-    () => exportDoc(ocr.run, ocr.info.fileName, INDRA_ENGINE_ID, ocr.info.options),
+    () =>
+      exportDoc(
+        ocr.run,
+        ocr.info.fileName,
+        ocr.info.options.engine === 'tesseract' ? TESSERACT_ENGINE_ID : INDRA_ENGINE_ID,
+        ocr.info.options,
+      ),
     [ocr.run, ocr.info],
   );
 }

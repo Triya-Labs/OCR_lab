@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { EngineOptions } from '@ocr-lab/engine-api';
+import type { EngineId, EngineOptions } from '@ocr-lab/engine-api';
 import { formatBytes } from '../format';
 
 /** What the options bar sets: the engine options a user chooses, plus the page range. */
@@ -7,11 +7,13 @@ export type UiOptions = Pick<
   EngineOptions,
   'mode' | 'dpi' | 'cjk' | 'math' | 'furniture' | 'pdfOrder' | 'imageOcr'
 > & {
+  engine: EngineId;
   /** "1-3, 5" (1-based); empty for every page. */
   pages: string;
 };
 
 export const DEFAULT_UI_OPTIONS: UiOptions = {
+  engine: 'indra',
   mode: 'auto',
   dpi: 200,
   cjk: false,
@@ -31,6 +33,7 @@ interface Props {
   onOptions: (o: UiOptions) => void;
   cjkInstalled: boolean;
   mathInstalled: boolean;
+  tesseractInstalled: boolean;
   offlineReady: boolean;
   onOpenPanel: () => void;
   /** Why the page range is invalid, or null. */
@@ -49,6 +52,7 @@ export function TopBar({
   onOptions,
   cjkInstalled,
   mathInstalled,
+  tesseractInstalled,
   offlineReady,
   onOpenPanel,
   pagesError,
@@ -60,14 +64,15 @@ export function TopBar({
   const input = useRef<HTMLInputElement>(null);
   const set = <K extends keyof UiOptions>(k: K, v: UiOptions[K]) =>
     onOptions({ ...options, [k]: v });
-  const textLayer = options.mode !== 'ocr';
+  const tess = options.engine === 'tesseract';
+  const textLayer = options.mode !== 'ocr' && !tess;
   return (
     <header className="topbar">
       <div className="toprow">
         <div className="brand">
           <img src="/icons/icon-192.png" alt="" width={28} height={28} />
           <span>OCR Lab</span>
-          <span className="engine-tag">Indra OCR</span>
+          <span className="engine-tag">{tess ? 'Tesseract' : 'Indra OCR'}</span>
         </div>
         <button className="primary" onClick={() => input.current?.click()}>
           Open PDF
@@ -100,9 +105,29 @@ export function TopBar({
         </a>
       </div>
       <div className="options" role="group" aria-label="Engine options">
+        <label
+          title={
+            tesseractInstalled
+              ? 'Tesseract reads every page by OCR (no layout, no text layer): to compare with Indra'
+              : 'Install the Tesseract pack to compare engines (Settings)'
+          }
+        >
+          Engine
+          <select
+            aria-label="Engine"
+            value={tess && tesseractInstalled ? 'tesseract' : 'indra'}
+            onChange={(e) => set('engine', e.target.value as EngineId)}
+          >
+            <option value="indra">Indra OCR</option>
+            <option value="tesseract" disabled={!tesseractInstalled}>
+              Tesseract (compare)
+            </option>
+          </select>
+        </label>
         <label>
           Mode
           <select
+            disabled={tess}
             value={options.mode}
             onChange={(e) => set('mode', e.target.value as UiOptions['mode'])}
           >
@@ -125,7 +150,7 @@ export function TopBar({
           <input
             type="checkbox"
             checked={options.cjk && cjkInstalled}
-            disabled={!cjkInstalled}
+            disabled={!cjkInstalled || tess}
             onChange={(e) => set('cjk', e.target.checked)}
           />
           Chinese
@@ -140,7 +165,7 @@ export function TopBar({
           <input
             type="checkbox"
             checked={options.math && mathInstalled}
-            disabled={!mathInstalled}
+            disabled={!mathInstalled || tess}
             onChange={(e) => set('math', e.target.checked)}
           />
           Math
@@ -149,6 +174,7 @@ export function TopBar({
           <input
             type="checkbox"
             checked={options.furniture}
+            disabled={tess}
             onChange={(e) => set('furniture', e.target.checked)}
           />
           Headers/footers

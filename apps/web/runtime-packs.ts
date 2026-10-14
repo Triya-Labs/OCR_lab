@@ -5,6 +5,11 @@ import { createReadStream, readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { staticPackFiles } from '@ocr-lab/packs/runtime-sources';
 
+const TYPES: [string, string][] = [
+  ['.wasm', 'application/wasm'],
+  ['.js', 'text/javascript'],
+];
+
 export function runtimePacks(): Plugin {
   const files = staticPackFiles();
   return {
@@ -13,7 +18,10 @@ export function runtimePacks(): Plugin {
       server.middlewares.use((req, res, next) => {
         const f = files.find((x) => x.url === req.url?.split('?')[0]);
         if (!f) return next();
-        res.setHeader('Content-Type', 'application/wasm');
+        res.setHeader(
+          'Content-Type',
+          TYPES.find(([ext]) => f.url.endsWith(ext))?.[1] ?? 'application/octet-stream',
+        );
         res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
         res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');

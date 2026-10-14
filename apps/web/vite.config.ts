@@ -33,7 +33,11 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       // Shell only: models and WASM runtimes are packs, cached on demand (architecture §6).
-      injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'] },
+      // Runtime packs (/runtime/*, some of them .js) are installed and verified on demand, never precached.
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
+        globIgnores: ['runtime/**'],
+      },
       includeAssets: ['icons/favicon-32.png', 'icons/apple-touch-icon.png'],
       manifest: {
         id: '/',

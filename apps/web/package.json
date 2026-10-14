@@ -16,9 +16,12 @@
     "@ocr-lab/ort": "workspace:*",
     "@ocr-lab/packs": "workspace:*",
     "@ocr-lab/pdfium": "workspace:*",
+    "@tesseract.js-data/eng": "1.0.0",
     "comlink": "4.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
     "workbox-precaching": "7.4.1",
     "workbox-routing": "7.4.1",
     "workbox-window": "7.4.1"
