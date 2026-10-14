@@ -248,7 +248,7 @@ WASM with the same random inputs:
 The models use 53 distinct ONNX operators (`lab/spikes/s9-ort-format/
 required_operators.config` is the build input). Building onnxruntime-web from
 source with `--include_ops_by_config` needs emsdk and a multi-hour ORT build;
-not done in this session. Expected gain: the 11 MB SIMD WASM shrinks (the
+not done in this session. Expected gain: the 14 MB SIMD WASM shrinks (the
 runtime pack download), not the speed.
 
 ### 3. ORT-format models (.ort): session creation 2x faster (not shipped)

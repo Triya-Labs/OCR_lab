@@ -18,7 +18,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   `pymath.ts`/`pystr.ts` reproduce numpy and Python semantics (float32 pairwise
   sums, numpy's SIMD exp/log, str predicates, round); `unicode15.ts` is
   generated (Python 3.13's bidi classes and unassigned set). `pipeline.ts` is
-  `OrtOCR` on an injected session interface; `document.ts` is the `Converter`
+  `OrtOCR` on an injected session interface; `math.ts` is the `MathReader`
+  (math pack: classifier, encoder, KV-cache decoder); `document.ts` is the `Converter`
   (auto | ocr | text) on a structural PDF interface (`packages/pdfium` fits it).
   `parity/` is the Node harness: end-to-end runs, the TS port of `compare.py`,
   the benchmark.
@@ -47,7 +48,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   history (results only, never the PDF). The native outputs (markdown, text,
   Indra JSONL) are in `packages/engine-api/src/outputs.ts`; `src/export.ts` is
   the Export menu (every format as a local blob; the searchable PDF is made in
-  the viewer worker).
+  the viewer worker); `src/diagnostics.ts` is the opt-in "Copy diagnostics"
+  report (Settings; no document content).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
@@ -57,7 +59,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `tools/reference`: the pinned Python indra-ocr oracle. `golden/` holds per-stage
   records the TS port is tested against; `compare.py` holds the parity gates.
   Read its README before porting anything.
-- `lab/spikes`: research evidence. Throwaway scripts, not product code.
+- `lab/spikes`: research evidence. Throwaway scripts, not product code
+  (`s9-*`: the S9 experiments; results in `lab/bench/README.md`).
 - `lab/bench`: recorded benchmarks (`README.md` has the numbers).
 
 ## Commands
@@ -66,7 +69,7 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `pnpm models` (fetch model files for Node tests), `pnpm typecheck`,
   `pnpm test` (Vitest), `pnpm e2e` (build + Playwright against
   wrangler dev; `E2E_NETWORK=1` also tests pulling models from Hugging Face)
-- `pnpm parity` (every non-math golden config on every fixture, written to
+- `pnpm parity` (every golden config, math included, on every fixture, written to
   `.work/parity` and scored against the golden pages; `--only a,b`,
   `--configs auto,ocr`), `pnpm bench [--config auto]` (per-stage timing, Node +
   onnxruntime-web WASM, 1 thread → `lab/bench/`)

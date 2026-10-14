@@ -17,7 +17,7 @@ S5 Port: text-layer path + auto/ocr/text modes ───────────
 S6 Worker pool, scheduling, streaming, cancellation ──────────────────┤
 S7 PWA UI: viewer, overlays, tabs, options, offline install ──────────┤  ← first usable prototype
 S8 Output formats: md/html/json/chunks/jsonl/txt → searchable PDF/DOCX/CSV ✅
-S9 Hardening & perf: devices, memory, math pack, WebGPU/int8 experiments
+S9 Hardening & perf: devices, memory, math pack, WebGPU/int8 experiments (math ✅, experiments ✅, devices open)
 S10 Lab expansion: engine adapters (tesseract.js …), benchmark & scoring
 ```
 
@@ -434,7 +434,7 @@ extra, off by default).
 
 ---
 
-## S9: Hardening & performance
+## S9: Hardening & performance (in part ✅; device work open)
 
 - **Desktop first** (decided): Chrome/Edge/Firefox/Safari on Windows, macOS
   and Linux, with budgets of scanned page ≤ 1.5 s and digital page ≤ 0.4 s on a
@@ -451,8 +451,46 @@ extra, off by default).
 - Error telemetry: none by default (privacy). An opt-in "copy diagnostics"
   button.
 
-**Session prompt**: the full, self-contained one is in
-[next-session-S9.md](next-session-S9.md).
+**Delivered**
+- `math.ts` (`MathReader`, `detokenize`): the port of `math.py` with numpy's
+  float32 softmax and float64 means (`pymath`: `pairwiseSumF64`, `meanF64`). The
+  parity harness runs `auto-math` and `ocr-math`.
+- The Math option in the app: `IndraEngine` builds the reader from the math pack
+  (four models + `math_meta.json`); the checkbox works once the pack is
+  installed; e2e seeds the math pack into local R2.
+- The deskew search 22% faster, bit for bit (a fast path in the float32 warp,
+  allocation-free pairwise sums): `skew_estimate` 18.4 s → 14.4 s over the 27
+  benchmark pages, back to back on the same VM.
+- Opt-in "Copy diagnostics" in Settings: app, device, packs, pool shape and the
+  last run's per-page facts; no file name, text or images; nothing sent.
+- Experiments 1–6 with result notes (lab/bench/README.md, S9; scripts in
+  lab/spikes/s9-*).
+
+**Verified**
+- Math: both math configs pass every parity gate with identical lines and
+  markdown; stage tests match the golden flags, readings (text exact, confidence
+  within 1e-5) and decoder step counts (106); the float64 mean equals numpy bit
+  for bit. In the browser (`e2e/math.spec.ts`), the math fixture's markdown
+  equals the Python reference.
+- The faster deskew: the imgops golden tests and all end-to-end parity configs.
+- Diagnostics: unit and e2e tests check the report holds no document content.
+
+**Found**
+- The math encoder's `mask` output is float32, not bool: it goes to the decoder
+  with the type the graph gives it.
+- The deskew loop is latency-bound: native scalar C runs at 17 ns/pixel on this
+  VM, the JavaScript at ~20–25. Exact SIMD would need f64x2 lanes (WebAssembly
+  has no deterministic FMA): ≤ 2x, not done.
+- WebGPU EP covers every operator of every model (software adapter), but its
+  outputs differ from WASM in the low bits (order logits by 1.8e-3).
+- `.ort` models halve session creation with identical outputs; the recognizer
+  is not padding-invariant, so only indra-ocr's batching keeps parity.
+
+**Not done here** (see lab/bench/HANDOFF.md): measuring WebGPU and the
+budgets on real desktops and browsers (Firefox/Safari are not in this sandbox),
+the reduced-operator ORT build (needs emsdk and a long ORT build), mobile.
+
+**Session prompt** (used): [next-session-S9.md](next-session-S9.md).
 
 ## S10: Lab expansion
 
