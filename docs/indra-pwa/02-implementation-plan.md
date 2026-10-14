@@ -18,7 +18,7 @@ S6 Worker pool, scheduling, streaming, cancellation ─────────�
 S7 PWA UI: viewer, overlays, tabs, options, offline install ──────────┤  ← first usable prototype
 S8 Output formats: md/html/json/chunks/jsonl/txt → searchable PDF/DOCX/CSV ✅
 S9 Hardening & perf: devices, memory, math pack, WebGPU/int8 experiments (math ✅, experiments ✅, devices open)
-S10 Lab expansion: engine adapters (tesseract.js …), benchmark & scoring
+S10 Lab expansion: engine adapters (tesseract.js …), benchmark & scoring (tesseract, compare, bench ✅)
 ```
 
 The critical path is S1 → S3 → S4 → S5 → S6 → S7. That gives a
@@ -492,7 +492,7 @@ the reduced-operator ORT build (needs emsdk and a long ORT build), mobile.
 
 **Session prompt** (used): [next-session-S9.md](next-session-S9.md).
 
-## S10: Lab expansion
+## S10: Lab expansion (in part ✅)
 
 - Second engine adapter: **tesseract.js** (the user already validated it). Same
   `PageResult` schema (lines only; no blocks).
@@ -503,7 +503,50 @@ the reduced-operator ORT build (needs emsdk and a long ORT build), mobile.
 - Candidate next models to evaluate, using the same contract: PP-OCRv5 mobile
   (ONNX), Surya (if ONNX exports exist), docTR (ONNX).
 
----
+**Delivered**
+- **Tesseract** (`apps/web/src/runtime/tesseract-engine.ts`): tesseract.js
+  7.0.0 behind the engine contract. Pages are rendered with PDFium at Indra's
+  render scale and passed as binary PGM; Tesseract's lines (boxes, confidences)
+  and paragraphs (one Text block each, so every export works) make the
+  `PageResult`. `EngineOptions.engine` (`'indra' | 'tesseract'`, default Indra)
+  picks the engine in the page worker (Tesseract runs as a nested worker).
+  Its files are the optional static pack `runtime-tesseract@7.0.0` (worker,
+  SIMD LSTM core, English model; pinned by sha256, served from the site, never
+  a CDN). Options bar: an Engine selector.
+- **Compare tab**: the last finished run of each engine on the PDF shown,
+  page by page: CER / WER / word F1 between the two texts, line counts, times
+  and a word diff. Metrics in `packages/engine-api/src/score.ts`.
+- **Benchmark runner** (`pnpm bench:engines`): Indra (auto, ocr) and Tesseract
+  on 13 fixture pages, scored against ground truth (the digital source PDFs'
+  text layers); `--dir` adds local PDF + text pairs. Results in
+  lab/bench/README.md (S10).
+
+**Verified**: the adapter on tesseract.js in Node (no network);
+`e2e/tesseract.spec.ts`: Tesseract reads a scan offline with only its pack and
+the runtimes installed, and the Compare tab scores both engines on one PDF;
+metric unit tests.
+
+**Found**: Tesseract matches Indra on upright single-column pages and fails on
+turned pages (the LSTM-only core has no orientation detection), two columns
+and tables; Indra reads every word of the fixture set. tesseract.js takes
+encoded image bytes, so the adapter writes PGM, which Leptonica reads
+natively. Pack files that are scripts must be cached as JavaScript with
+COEP/CORP (a worker script needs COEP itself), and runtime packs must stay out
+of the service worker's precache.
+
+**Candidates** (checked against PyPI / Hugging Face, Oct 2026; not run here):
+- **PP-OCRv5 mobile** (det + rec, Apache-2.0): published in Paddle format
+  (`inference.json` + `inference.pdiparams`); needs a pinned paddle2onnx
+  conversion (or RapidOCR's ONNX conversions, Apache-2.0). Same shape as
+  Indra's det → rec, so the adapter is a pre/post-processing port. The best
+  next candidate.
+- **docTR via OnnxTR** (Apache-2.0): docTR's detection and recognition models
+  already as ONNX, with a small Python reference to port.
+- **Surya** (surya-ocr 0.22.1, package metadata Apache-2.0): transformer models,
+  no official ONNX export; check the model weights' license before any use.
+
+**Not done here** (lab/bench/HANDOFF.md): an OmniParseBench (or other public)
+subset, Tesseract orientation detection, the candidate adapters.
 
 ## Cross-cutting conventions
 

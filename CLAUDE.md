@@ -36,7 +36,9 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   with `test/make-results.ts` and check against golden).
 - `packages/golden`: test-only access to fixtures and golden data.
 - `apps/web/src/workers`: `page.worker.ts` (Indra OCR per page through
-  `runtime/indra-engine.ts`) and `viewer.worker.ts` (render, model checks);
+  `runtime/indra-engine.ts`, or Tesseract through `runtime/tesseract-engine.ts`
+  when `EngineOptions.engine` is `'tesseract'`; its files are the optional
+  `runtime-tesseract@7.0.0` pack) and `viewer.worker.ts` (render, model checks);
   `runtime/ocr.ts` is the tab's pool: one single-threaded worker per core by
   default; Settings (`settings.ts`, localStorage) or `?workers=N&threads=M`
   override it.
@@ -48,7 +50,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   history (results only, never the PDF). The native outputs (markdown, text,
   Indra JSONL) are in `packages/engine-api/src/outputs.ts`; `src/export.ts` is
   the Export menu (every format as a local blob; the searchable PDF is made in
-  the viewer worker); `src/diagnostics.ts` is the opt-in "Copy diagnostics"
+  the viewer worker); `ui/CompareView.tsx` is the Compare tab (both engines on
+  one PDF; metrics in `packages/engine-api/src/score.ts`); `src/diagnostics.ts` is the opt-in "Copy diagnostics"
   report (Settings; no document content).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
@@ -72,7 +75,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `pnpm parity` (every golden config, math included, on every fixture, written to
   `.work/parity` and scored against the golden pages; `--only a,b`,
   `--configs auto,ocr`), `pnpm bench [--config auto]` (per-stage timing, Node +
-  onnxruntime-web WASM, 1 thread → `lab/bench/`)
+  onnxruntime-web WASM, 1 thread → `lab/bench/`), `pnpm bench:engines` (Indra
+  and Tesseract scored against ground truth; `--dir` for local PDF + .txt pairs)
 - e2e: `e2e/seed-r2.mjs` seeds local R2 from `.cache/models` before
   `wrangler dev`, so OCR tests need no network; `BENCH=1 pnpm exec playwright
   test e2e/bench.spec.ts` is the browser benchmark (after `pnpm build`)
