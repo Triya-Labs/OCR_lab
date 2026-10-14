@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  clearRuns,
+  deleteRun,
+  getRun,
+  listRuns,
+  type HistoryEntry,
+  type HistoryRecord,
+} from '../history';
+import { HISTORY_SAVED } from '../hooks/useOcr';
+import { updateSettings, useSettings } from '../settings';
+import { formatBytes } from '../format';
+
+/** Settings → History: opt-in, stored in this browser only (results, never the PDF). */
+export function HistorySettings({ onShow }: { onShow: (rec: HistoryRecord) => void }) {
+  const { history } = useSettings();
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(() => {
+    listRuns()
+      .then(setEntries)
+      .catch((e: unknown) => setError(String(e)));
+  }, []);
+  useEffect(() => {
+    refresh();
+    addEventListener(HISTORY_SAVED, refresh);
+    return () => removeEventListener(HISTORY_SAVED, refresh);
+  }, [refresh]);
+  return (
+    <section aria-label="History">
+      <h3>History</h3>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={history}
+          onChange={(e) => updateSettings({ history: e.target.checked })}
+        />
+        Keep finished runs in this browser (results only: the PDF itself is never stored)
+      </label>
+      {error && <p className="error">History is unavailable: {error}</p>}
+      {entries && entries.length > 0 && (
+        <>
+          <ul className="history" data-testid="history">
+            {entries.map((e) => (
+              <li key={e.id}>
+                <div>
+                  <strong>{e.fileName}</strong>
+                  <div className="muted small">
+                    {new Date(e.savedAt).toLocaleString()} · {e.pages} pages ·{' '}
+                    {(e.ms / 1000).toFixed(1)} s · {formatBytes(e.fileSize)}
+                    {e.status === 'cancelled' ? ' · cancelled' : ''}
+                  </div>
+                </div>
+                <div className="pack-actions">
+                  <button onClick={() => void getRun(e.id).then((rec) => rec && onShow(rec))}>
+                    Show
+                  </button>
+                  <button onClick={() => void deleteRun(e.id).then(refresh)}>Delete</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button onClick={() => void clearRuns().then(refresh)}>Clear history</button>
+        </>
+      )}
+      {entries && entries.length === 0 && history && (
+        <p className="muted small">No runs saved yet.</p>
+      )}
+    </section>
+  );
+}

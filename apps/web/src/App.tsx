@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { PACKS, packBytes } from '@ocr-lab/packs';
 import { usePacks } from './hooks/usePacks';
 import { useLaunchFiles } from './hooks/useLaunchFiles';
+import { useSharedFile } from './hooks/useSharedFile';
 import { useEngine } from './hooks/useEngine';
 import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
 import { devicePlan } from './runtime/ocr';
 import { DEFAULT_OPTIONS as ENGINE_DEFAULTS } from '@ocr-lab/engine-api';
-import { TopBar, type EngineOptions, DEFAULT_OPTIONS } from './ui/TopBar';
+import { TopBar, type UiOptions, DEFAULT_UI_OPTIONS } from './ui/TopBar';
+import { parsePageRange } from './page-range';
 import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
-import { PageList } from './ui/PageList';
+import { PageList, type PageStates } from './ui/PageList';
 import { ResultsPane } from './ui/ResultsPane';
 import { StatusBar } from './ui/StatusBar';
 import { About } from './ui/About';
@@ -37,13 +39,17 @@ export function App() {
   const [needRefresh] = sw.needRefresh;
   const [file, setFile] = useState<File | null>(null);
   const [page, setPage] = useState(0);
-  const [options, setOptions] = useState<EngineOptions>(DEFAULT_OPTIONS);
+  const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
   const [panelOpen, setPanelOpen] = useState(false);
+  // The block selected in the viewer or the output (page, block index).
+  const [sel, setSel] = useState<{ page: number; block: number } | null>(null);
   const onFile = useCallback((f: File) => {
     setFile(f);
     setPage(0);
+    setSel(null);
   }, []);
   useLaunchFiles(onFile);
+  const shareMessage = useSharedFile(onFile);
 
   const complete = (id: string) => packs.status[id]?.complete ?? false;
   const runtimeInstalled = RUNTIME.every((p) => complete(p.id));
@@ -52,24 +58,67 @@ export function App() {
   const doc = useDocument(file, engine.status === 'ready');
   const ocr = useOcr();
   const { reset: resetOcr } = ocr;
-  useEffect(() => resetOcr(), [file, resetOcr]);
+  const ocrState = useRef(ocr.state);
+  ocrState.current = ocr.state;
+  // A new PDF clears the results, unless they are a finished run of that very PDF
+  // (shown from the history before the PDF was opened).
+  useEffect(() => {
+    const s = ocrState.current;
+    const same =
+      s.status !== 'idle' &&
+      s.status !== 'running' &&
+      file &&
+      s.info.fileName === file.name &&
+      s.info.fileSize === file.size;
+    if (!same) resetOcr();
+  }, [file, resetOcr]);
+  const shown = ocr.state.status === 'idle' ? null : ocr.state;
+  // A run from the history is drawn on the page only when its PDF is the open one.
+  const active =
+    shown && file && shown.info.fileName === file.name && shown.info.fileSize === file.size
+      ? shown
+      : null;
+  const pageStates: PageStates = {};
+  if (active)
+    for (const i of active.run.order) {
+      const p = active.run.pages[i];
+      pageStates[i] = p
+        ? p.source === 'error'
+          ? 'error'
+          : 'done'
+        : (active.stages[i] ?? 'queued');
+    }
+  const selectBlock = useCallback((p: number, block: number | null) => {
+    setSel(block === null ? null : { page: p, block });
+    if (block !== null) setPage(p);
+  }, []);
   const coreInstalled = complete('indra-core@v3.1');
+  const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
+  const pagesError = range && 'error' in range ? range.error : null;
   const runBlocked =
     doc.status !== 'open'
       ? 'Open a PDF first'
       : !coreInstalled
         ? 'Download the core models first (Make available offline)'
-        : null;
+        : pagesError
+          ? `Pages: ${pagesError}`
+          : null;
   const onRun = () => {
-    if (doc.status !== 'open' || !file) return;
-    void ocr.run(file, doc.password, doc.pageCount, {
-      ...ENGINE_DEFAULTS,
-      mode: options.mode,
-      dpi: options.dpi,
-      furniture: options.furniture,
-      cjk: options.cjk && complete('indra-cjk@v3.1'),
-      maxPagePixels: devicePlan().maxPagePixels,
-    });
+    if (doc.status !== 'open' || !file || !range || 'error' in range) return;
+    const { pages: _, ...engine } = options;
+    void ocr.run(
+      file,
+      doc.password,
+      doc.pageCount,
+      {
+        ...ENGINE_DEFAULTS,
+        ...engine,
+        math: false,
+        cjk: options.cjk && complete('indra-cjk@v3.1'),
+        maxPagePixels: devicePlan().maxPagePixels,
+      },
+      range.pages,
+    );
   };
   const shellReady = typeof navigator !== 'undefined' && !!navigator.serviceWorker?.controller;
   const missingBytes = REQUIRED.filter((p) => !complete(p.id)).reduce(
@@ -89,6 +138,7 @@ export function App() {
         cjkInstalled={complete('indra-cjk@v3.1')}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
+        pagesError={pagesError}
         runBlocked={runBlocked}
         running={ocr.state.status === 'running'}
         onRun={onRun}
@@ -98,6 +148,16 @@ export function App() {
         <div className="banner" role="status">
           A new version of OCR Lab is ready.
           <button onClick={() => void sw.updateServiceWorker(true)}>Reload</button>
+        </div>
+      )}
+      {shown && !active && (
+        <div className="banner info" role="status">
+          Showing a saved run of “{shown.info.fileName}”. Open that PDF to see it on the pages.
+        </div>
+      )}
+      {shareMessage && (
+        <div className="banner" role="status">
+          {shareMessage}
         </div>
       )}
       {!requiredInstalled && (
@@ -113,18 +173,36 @@ export function App() {
           docKey={file ? file.name + file.size : ''}
           page={page}
           onPage={setPage}
+          states={pageStates}
         />
-        <DocumentPane file={file} onFile={onFile} doc={doc} engine={engine} page={page} />
-        <ResultsPane ocr={ocr.state} />
+        <DocumentPane
+          file={file}
+          onFile={onFile}
+          doc={doc}
+          engine={engine}
+          page={page}
+          onPage={setPage}
+          result={active?.run.pages[page] ?? null}
+          stage={pageStates[page] ?? null}
+          selected={sel?.page === page ? sel.block : null}
+          onSelect={(b) => selectBlock(page, b)}
+        />
+        <ResultsPane ocr={ocr.state} page={page} selected={sel} onSelect={selectBlock} />
       </main>
       <StatusBar
         shellReady={shellReady}
         modelsReady={requiredInstalled}
         engine={engine}
         doc={doc}
+        ocr={ocr.state}
       />
       {panelOpen && (
-        <OfflinePanel packs={packs} engine={engine} onClose={() => setPanelOpen(false)} />
+        <OfflinePanel
+          packs={packs}
+          engine={engine}
+          onClose={() => setPanelOpen(false)}
+          onShowRun={ocr.show}
+        />
       )}
     </div>
   );

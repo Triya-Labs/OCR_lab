@@ -29,18 +29,22 @@ interface FakeOpts {
   crash?: Set<number>;
   /** ignore cancel (a hung stage) */
   stubborn?: boolean;
+  /** ms to open the document, per worker (in creation order) */
+  openMs?: (worker: number) => number;
 }
 
 /** A fake page worker: async pages with per-page delays, cooperative cancel, crashes. */
 function fakeFactory(o: FakeOpts = {}) {
   const log = { created: 0, terminated: 0, opened: 0, processed: [] as number[] };
   const factory = (): PageWorker => {
-    log.created++;
+    const id = log.created++;
     let cancelled = false;
     let dead = false;
     return {
       async open() {
         log.opened++;
+        const ms = o.openMs?.(id) ?? 0;
+        if (ms) await new Promise((r) => setTimeout(r, ms));
       },
       process(i, onProgress) {
         if (dead) return Promise.reject(new Error('worker is dead'));
@@ -183,28 +187,50 @@ describe('PagePool', () => {
   });
 });
 
+describe('PagePool, slow opens', () => {
+  it('a worker that opens after the queue drained processes nothing', async () => {
+    const { factory, log } = fakeFactory({ openMs: (w) => (w === 0 ? 0 : 60) });
+    const pool = new PagePool(factory, { size: 3 });
+    const r = await pool.run(doc(4));
+    expect(r.done).toBe(4);
+    expect(log.processed.sort()).toEqual([0, 1, 2, 3]);
+    expect(Object.keys(r.pages)).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('starts no more workers than there are pages', async () => {
+    const { factory, log } = fakeFactory();
+    const pool = new PagePool(factory, { size: 4 });
+    const r = await pool.run({ ...doc(5), pages: [3] });
+    expect(r.done).toBe(1);
+    expect(log.created).toBe(1);
+  });
+});
+
 describe('poolPlan', () => {
-  it('follows architecture §5', () => {
-    expect(poolPlan({ hardwareConcurrency: 8, crossOriginIsolated: true })).toEqual({
+  it('runs one single-threaded worker per core (speed first), within the memory guard', () => {
+    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: true })).toEqual({
       workers: 4,
-      threadsPerWorker: 2,
-      maxPagePixels: 40e6,
-    });
-    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: true }).workers).toBe(2);
-    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: false })).toEqual({
-      workers: 3,
       threadsPerWorker: 1,
       maxPagePixels: 40e6,
     });
-    // memory guard: 4 GB -> 1024 MB budget -> 8 workers of 120 MB, capped at 4; 2 GB -> 4
+    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: false }).workers).toBe(4);
+    expect(poolPlan({ hardwareConcurrency: 32, crossOriginIsolated: true }).workers).toBe(8);
+    expect(poolPlan({ hardwareConcurrency: 1, crossOriginIsolated: true }).workers).toBe(1);
+    // 8 GB (the most browsers report): 4 GB for workers of 280 MB -> 14, capped at 8
     expect(
-      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 2 }),
-    ).toEqual({ workers: 4, threadsPerWorker: 2, maxPagePixels: 20e6 });
+      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 8 }).workers,
+    ).toBe(8);
+    // 4 GB: 2 GB -> 7 workers; and the page pixel cap is lowered
     expect(
-      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 0.5 }).workers,
+      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 4 }),
+    ).toEqual({
+      workers: 7,
+      threadsPerWorker: 1,
+      maxPagePixels: 20e6,
+    });
+    // 1 GB: 512 MB -> 1 worker
+    expect(
+      poolPlan({ hardwareConcurrency: 8, crossOriginIsolated: true, deviceMemory: 1 }).workers,
     ).toBe(1);
-    expect(poolPlan({ hardwareConcurrency: 1, crossOriginIsolated: true }).threadsPerWorker).toBe(
-      1,
-    );
   });
 });

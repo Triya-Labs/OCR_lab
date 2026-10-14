@@ -178,6 +178,11 @@ Same 4-vCPU VM as above.
   as fast as single-threaded native Python, 5.0 s for these 30 pages), while a
   second ORT thread speeds one page up by only ~25%. Per-page latency grows
   with contention (OCR page 2.7 s at 4 × 1).
+- **S7 follow-up, more shapes** (same document, same VM, after `pnpm build`
+  with `BENCH_SHAPES`): 3 × 1 7.5 s (4.0 pages/s), **4 × 1 5.3 s (5.6
+  pages/s)**, 5 × 1 6.0 s (5.0), 4 × 2 6.5 s (4.6). One single-threaded worker
+  per core is the fastest shape, and since S7 it is the default (speed first,
+  memory accepted).
 - **Memory decides the shape.** A page worker holds ~120 MB of WASM memory
   after its first page and up to ~280 MB after a 30-page document: it grows to
   what its largest page needed (e2e/pool.spec.ts measures it; recycling after 40

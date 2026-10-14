@@ -28,7 +28,16 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `packages/golden`: test-only access to fixtures and golden data.
 - `apps/web/src/workers`: `page.worker.ts` (Indra OCR per page through
   `runtime/indra-engine.ts`) and `viewer.worker.ts` (render, model checks);
-  `runtime/ocr.ts` is the tab's pool (`?workers=N&threads=M` overrides it).
+  `runtime/ocr.ts` is the tab's pool: one single-threaded worker per core by
+  default; Settings (`settings.ts`, localStorage) or `?workers=N&threads=M`
+  override it.
+- `apps/web/src/ui`: the S7 UI. `PageView.tsx` draws the page as Indra read it
+  (turned by `rotation`) with SVG overlays in render pixels; `ResultsPane.tsx`
+  holds the tabs; `markdown.ts` is the preview renderer (OCR text is untrusted:
+  everything is escaped except allowlisted table markup). `sw.ts` also answers
+  the share target (`POST /share`); `history.ts` is the opt-in IndexedDB
+  history (results only, never the PDF). The native outputs (markdown, text,
+  Indra JSONL) are in `packages/engine-api/src/outputs.ts`.
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
@@ -62,6 +71,8 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - Pin exact dependency versions. Model files are pinned by HF commit + sha256 in
   `packages/packs/src/manifest.ts`; never point at a branch or tag.
 - User documents never leave the device: no uploads, no analytics.
+- Shared PDFs are answered by the service worker; the edge `/share` route only
+  redirects and must never read the body.
 - Keep `edge/src/headers.ts` and `apps/web/public/_headers` in sync (a test
   enforces it). COOP/COEP must stay on, since WASM threads need them.
 - Ported Indra code must match the pinned Python package (golden-fixture parity

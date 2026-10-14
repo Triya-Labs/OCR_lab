@@ -362,6 +362,8 @@ export function pageBlocks(
 /**
  * Markdown for one page. `cells` maps a line to its table cells [(box, text)]
  * when the line holds several; `tab` builds tables from the heads.
+ * Lab extra: `blockParts`, when given, receives each block's markdown in block
+ * order ('' for dropped furniture); the page is its non-empty parts joined.
  */
 export function pageMarkdown(
   boxes: Box[],
@@ -372,16 +374,21 @@ export function pageMarkdown(
   keepFurniture = false,
   cells?: Map<number, [Box, string][]> | null,
   tab?: Float32Array[] | null,
+  blockParts?: string[],
 ): string {
   const n = boxes.length;
   const parts: string[] = [];
   for (const blk of splitBlocks(order, same, n)) {
     const c = blockClass(cls, blk);
     const textsB = blk.map((i) => texts[i]!);
-    if ((c === HEADER || c === FOOTER) && !keepFurniture) continue;
+    if ((c === HEADER || c === FOOTER) && !keepFurniture) {
+      blockParts?.push('');
+      continue;
+    }
     if (textsB.every((t) => WHOLE_MATH.test(pyStrip(t)))) {
       // display equations
       parts.push(textsB.map((t) => '$$' + pyStrip(t).slice(1, -1) + '$$').join('\n'));
+      blockParts?.push(parts[parts.length - 1]!);
       continue;
     }
     if (c === SECTION) {
@@ -425,6 +432,7 @@ export function pageMarkdown(
     } else {
       parts.push(joinLines(textsB));
     }
+    blockParts?.push(parts[parts.length - 1]!);
   }
   return parts.filter((p) => p).join('\n\n');
 }

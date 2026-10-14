@@ -87,3 +87,15 @@ test.describe('model packs (network: pulls from Hugging Face into local R2)', ()
     });
   });
 });
+
+test('without a service worker, /share only redirects back to the app', async ({ request }) => {
+  const res = await request.post('/share', {
+    multipart: {
+      file: { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-') },
+    },
+    maxRedirects: 0,
+  });
+  expect(res.status()).toBe(303);
+  expect(res.headers()['location']).toBe('/?share=unavailable');
+  expect(res.headers()['cross-origin-embedder-policy']).toBe('require-corp');
+});

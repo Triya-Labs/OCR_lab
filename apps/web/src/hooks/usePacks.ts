@@ -17,6 +17,7 @@ export interface PacksState {
   usage: number | null;
   install: (pack: Pack) => Promise<void>;
   remove: (pack: Pack) => Promise<void>;
+  persist: () => Promise<void>;
 }
 
 const cacheAvailable = typeof caches !== 'undefined';
@@ -78,5 +79,10 @@ export function usePacks(): PacksState {
     [refresh, status],
   );
 
-  return { status, progress, errors, persisted, usage, install, remove };
+  /** Ask the browser again to keep the files under storage pressure. */
+  const persist = useCallback(async () => {
+    if (navigator.storage?.persist) setPersisted(await navigator.storage.persist());
+  }, []);
+
+  return { status, progress, errors, persisted, usage, install, remove, persist };
 }

@@ -51,8 +51,11 @@ export interface PageResult {
   skew: number;
   /** Reading order; boxes in page pixels (at renderScale). */
   lines: { box: number[]; text: string; conf: number }[];
-  /** Layout blocks in reading order; lineIdx indexes `lines`. */
-  blocks: { label: string; bbox: number[]; text: string; lineIdx: number[] }[];
+  /**
+   * Layout blocks in reading order; lineIdx indexes `lines`; markdown is the
+   * block's part of the page markdown ('' when it is left out, e.g. furniture).
+   */
+  blocks: { label: string; bbox: number[]; text: string; lineIdx: number[]; markdown: string }[];
   markdown: string;
   /** text_ms, render_ms, orient_ms, det_ms, rec_ms, order_ms, total_ms (what ran). */
   timings: Record<string, number>;
@@ -95,13 +98,6 @@ export interface DocumentResult {
   cancelled: boolean;
   /** Wall time of the run (ms). */
   ms: number;
-}
-
-/** Markdown of the document so far: pages in order, as far as they are done without a gap. */
-export function documentMarkdown(doc: DocumentResult): string {
-  return doc.pages
-    .slice(0, doc.inOrder)
-    .map((p) => p!.markdown)
-    .filter(Boolean)
-    .join('\n\n');
+  /** Pages the run processes, in reading order (default: every page). */
+  order?: number[];
 }

@@ -174,17 +174,18 @@ Rules carried over from Python, where they matter for memory and stability:
 - A worker is recycled after N pages, or when `performance.memory` (where
   available) passes a threshold. WASM memory never shrinks.
 
-**Pool sizing (default, tunable in the lab):**
-- `crossOriginIsolated` true: `workers = clamp(floor(hc/2), 1, 4)` with
-  `threadsPerWorker = 2` (good latency and throughput).
-- otherwise: `workers = clamp(hc-1, 1, 4)`, single-threaded (no
-  SharedArrayBuffer needed).
-- Memory guard: about 120 MB per worker (ORT wasm + PDFium + models + page
-  buffers). Cap `workers` so that `workers × 120 MB < deviceMemory × 25%`.
-- Measured in S6 (`lab/bench/README.md`): a worker holds ~120 MB after its
-  first page and up to ~280 MB after 30 pages; on 4 cores, 4 workers × 1 thread
-  process a document 1.75x faster than 2 × 2. The default above is kept until
-  the guard uses the measured size.
+**Pool sizing (default since S7: speed first; tunable in Settings):**
+- `workers = clamp(hc, 1, 8)`, each single-threaded (`threadsPerWorker = 1`,
+  so no SharedArrayBuffer is needed for speed). Measured on 4 cores
+  (`lab/bench/README.md`): 4 × 1 processes a 30-page document 1.75x faster
+  than 2 × 2 (the S1–S6 default), and beats 3 × 1, 4 × 2 and an oversubscribed
+  5 × 1. Pages in parallel beat ORT threads per page.
+- Memory guard: a worker holds ~120 MB after its first page and up to ~280 MB
+  (the largest page decides; measured in S6). Cap `workers` so that
+  `workers × 280 MB ≤ deviceMemory × 50%`. More memory for more speed is the
+  project's explicit choice.
+- Settings can override the shape (workers, ORT threads per worker); the lab
+  also takes `?workers=N&threads=M`.
 
 ## 6. Packs: delivery, caching, offline
 
@@ -245,7 +246,9 @@ Details and the one-time dashboard setup are in
 wrangler.jsonc (repo root; one Worker "ocr-lab", deployed by Cloudflare Workers Builds)
   assets:  apps/web/dist  (app shell, ≤25 MiB per file; headers from apps/web/public/_headers)
   binding: PACKS → R2 bucket "indra-lab-packs"
-  run_worker_first: /packs/*
+  run_worker_first: /packs/*, /share
+    POST /share (no service worker yet) → 303 /?share=unavailable, body never read
+                                    (the service worker answers the share target in the browser)
     GET|HEAD /packs/manifest.json → manifest from packages/packs (Cache-Control: no-cache)
     GET|HEAD /packs/<key>         → R2 (Range, If-None-Match); on a miss, pull through from the
                                     pinned upstream (HF commit URL), with R2 verifying the sha256

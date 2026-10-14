@@ -1,7 +1,8 @@
 // Browser benchmark (stage S6): the 30-page document through the page-worker
 // pool under several pool shapes (?workers=N&threads=M), in this Chromium.
 // Not part of the test suite: BENCH=1 pnpm exec playwright test e2e/bench.spec.ts
-// writes lab/bench/s6-browser.json (lab/bench/README.md reads it).
+// writes lab/bench/s6-browser.json (lab/bench/README.md reads it). BENCH_SHAPES='[[4,1],[2,2]]'
+// picks the shapes.
 import { expect, test } from '@playwright/test';
 import { cpus } from 'node:os';
 import { writeFileSync } from 'node:fs';
@@ -11,13 +12,15 @@ import { controlledBySW, CORE, installPacks, openPdf, ROOT } from './helpers';
 
 test.skip(!process.env.BENCH, 'set BENCH=1 to run the browser benchmark');
 
-const SHAPES: [number, number][] = [
-  [1, 1],
-  [1, 2],
-  [2, 1],
-  [2, 2],
-  [4, 1],
-];
+const SHAPES: [number, number][] = process.env.BENCH_SHAPES
+  ? (JSON.parse(process.env.BENCH_SHAPES) as [number, number][])
+  : [
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+      [4, 1],
+    ];
 
 interface Run {
   ms: number;

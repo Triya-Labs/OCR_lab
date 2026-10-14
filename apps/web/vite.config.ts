@@ -57,6 +57,13 @@ export default defineConfig({
           },
         ],
         file_handlers: [{ action: '/', accept: { 'application/pdf': ['.pdf'] } }],
+        // Answered by the service worker (src/sw.ts): shared PDFs stay on the device.
+        share_target: {
+          action: '/share',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'file', accept: ['application/pdf', '.pdf'] }] },
+        },
         launch_handler: { client_mode: 'focus-existing' },
       },
     }),
