@@ -1,0 +1,373 @@
+{
+ "generator": "apps/web/scripts/bench-engines.ts",
+ "date": "2026-10-14",
+ "runtime": "node v22.22.0, onnxruntime-web 1.30.0 (wasm, 1 thread), tesseract.js 7.0.0",
+ "cases": [
+  "p0",
+  "p0",
+  "p1",
+  "p0",
+  "p0",
+  "p2",
+  "p0",
+  "p0",
+  "p0",
+  "p0",
+  "p0",
+  "p0",
+  "p1"
+ ],
+ "rows": [
+  {
+   "case": "digital-article/p0",
+   "engine": "indra (auto)",
+   "source": "text",
+   "cer": 0.001182033096926714,
+   "wer": 0,
+   "wordF1": 1,
+   "ms": 497.67778000000044
+  },
+  {
+   "case": "digital-two-column/p0",
+   "engine": "indra (auto)",
+   "source": "text",
+   "cer": 0.009584664536741214,
+   "wer": 0,
+   "wordF1": 1,
+   "ms": 470.84365100000014
+  },
+  {
+   "case": "digital-two-column/p1",
+   "engine": "indra (auto)",
+   "source": "text",
+   "cer": 0.0047169811320754715,
+   "wer": 0,
+   "wordF1": 1,
+   "ms": 439.6373079999994
+  },
+  {
+   "case": "digital-tables/p0",
+   "engine": "indra (auto)",
+   "source": "text",
+   "cer": 0.10077519379844961,
+   "wer": 0.08620689655172414,
+   "wordF1": 1,
+   "ms": 438.80435899999975
+  },
+  {
+   "case": "multipage-mixed/p0",
+   "engine": "indra (auto)",
+   "source": "text",
+   "cer": 0.001182033096926714,
+   "wer": 0,
+   "wordF1": 1,
+   "ms": 428.57040099999995
+  },
+  {
+   "case": "multipage-mixed/p2",
+   "engine": "indra (auto)",
+   "source": "text",
+   "cer": 0.10077519379844961,
+   "wer": 0.08620689655172414,
+   "wordF1": 1,
+   "ms": 398.93593599999986
+  },
+  {
+   "case": "scan-article/p0",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2426.2327459999997
+  },
+  {
+   "case": "scan-rot180/p0",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2218.694273000001
+  },
+  {
+   "case": "scan-skew/p0",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2456.6655680000003
+  },
+  {
+   "case": "ocr-layer/p0",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2320.0510590000013
+  },
+  {
+   "case": "broken-font-map/p0",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2498.9574329999996
+  },
+  {
+   "case": "scan-rot90/p0",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.027131782945736434,
+   "wer": 0.034482758620689655,
+   "wordF1": 1,
+   "ms": 1638.1543479999964
+  },
+  {
+   "case": "multipage-mixed/p1",
+   "engine": "indra (auto)",
+   "source": "ocr",
+   "cer": 0.01703940362087327,
+   "wer": 0.013333333333333334,
+   "wordF1": 1,
+   "ms": 2387.0257150000034
+  },
+  {
+   "case": "digital-article/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2039.760027000004
+  },
+  {
+   "case": "digital-two-column/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.01703940362087327,
+   "wer": 0.013333333333333334,
+   "wordF1": 1,
+   "ms": 2369.082795000002
+  },
+  {
+   "case": "digital-two-column/p1",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.02122641509433962,
+   "wer": 0.028985507246376812,
+   "wordF1": 1,
+   "ms": 1667.0909500000053
+  },
+  {
+   "case": "digital-tables/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.027131782945736434,
+   "wer": 0.034482758620689655,
+   "wordF1": 1,
+   "ms": 1484.0288690000016
+  },
+  {
+   "case": "multipage-mixed/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2080.4136070000022
+  },
+  {
+   "case": "multipage-mixed/p2",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.027131782945736434,
+   "wer": 0.034482758620689655,
+   "wordF1": 1,
+   "ms": 1658.1284930000038
+  },
+  {
+   "case": "scan-article/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2159.1344069999977
+  },
+  {
+   "case": "scan-rot180/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2232.739744999999
+  },
+  {
+   "case": "scan-skew/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2441.386654999995
+  },
+  {
+   "case": "ocr-layer/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2325.322220000002
+  },
+  {
+   "case": "broken-font-map/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.009456264775413711,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 2255.7092609999963
+  },
+  {
+   "case": "scan-rot90/p0",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.027131782945736434,
+   "wer": 0.034482758620689655,
+   "wordF1": 1,
+   "ms": 1732.248133000001
+  },
+  {
+   "case": "multipage-mixed/p1",
+   "engine": "indra (ocr)",
+   "source": "ocr",
+   "cer": 0.01703940362087327,
+   "wer": 0.013333333333333334,
+   "wordF1": 1,
+   "ms": 2440.3390919999947
+  },
+  {
+   "case": "digital-article/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.011229314420803783,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 3701.0638400000025
+  },
+  {
+   "case": "digital-two-column/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.3184238551650692,
+   "wer": 0.31,
+   "wordF1": 0.9983361064891847,
+   "ms": 3827.564366000006
+  },
+  {
+   "case": "digital-two-column/p1",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.02240566037735849,
+   "wer": 0.028985507246376812,
+   "wordF1": 1,
+   "ms": 1863.0828389999951
+  },
+  {
+   "case": "digital-tables/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.3372093023255814,
+   "wer": 0.4827586206896552,
+   "wordF1": 0.6424870466321244,
+   "ms": 1225.3284540000022
+  },
+  {
+   "case": "multipage-mixed/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.011229314420803783,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 3801.8181080000068
+  },
+  {
+   "case": "multipage-mixed/p2",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.3372093023255814,
+   "wer": 0.4827586206896552,
+   "wordF1": 0.6424870466321244,
+   "ms": 1461.2689519999985
+  },
+  {
+   "case": "scan-article/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.012411347517730497,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 3535.692024999982
+  },
+  {
+   "case": "scan-rot180/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.8552009456264775,
+   "wer": 1.0366300366300367,
+   "wordF1": 0.014388489208633094,
+   "ms": 3400.301599999977
+  },
+  {
+   "case": "scan-skew/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.011229314420803783,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 3233.0320099999954
+  },
+  {
+   "case": "ocr-layer/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.012411347517730497,
+   "wer": 0.014652014652014652,
+   "wordF1": 1,
+   "ms": 3583.264372000005
+  },
+  {
+   "case": "broken-font-map/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.02127659574468085,
+   "wer": 0.029304029304029304,
+   "wordF1": 0.983666061705989,
+   "ms": 3652.859850000008
+  },
+  {
+   "case": "scan-rot90/p0",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.8585271317829457,
+   "wer": 1.1120689655172413,
+   "wordF1": 0.14457831325301207,
+   "ms": 2325.412043999997
+  },
+  {
+   "case": "multipage-mixed/p1",
+   "engine": "tesseract",
+   "source": "ocr",
+   "cer": 0.3200212992545261,
+   "wer": 0.31,
+   "wordF1": 0.9983361064891847,
+   "ms": 3918.2987389999907
+  }
+ ]
+}
