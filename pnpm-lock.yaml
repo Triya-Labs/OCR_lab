@@ -90,6 +90,12 @@ importers:
       '@ocr-lab/golden':
         specifier: workspace:*
         version: link:../golden
+      '@ocr-lab/ort':
+        specifier: workspace:*
+        version: link:../ort
+      '@ocr-lab/pdfium':
+        specifier: workspace:*
+        version: link:../pdfium
 
   packages/ort:
     dependencies:

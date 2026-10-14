@@ -12,6 +12,8 @@
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
-    "@ocr-lab/golden": "workspace:*"
+    "@ocr-lab/golden": "workspace:*",
+    "@ocr-lab/pdfium": "workspace:*",
+    "@ocr-lab/ort": "workspace:*"
   }
 }
