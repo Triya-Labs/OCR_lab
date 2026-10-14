@@ -7,3 +7,4 @@ export * from './pystr';
 export * from './order_post';
 export * from './layout_post';
 export * from './pipeline';
+export * from './textlayer';
