@@ -1,8 +1,18 @@
 import { useCallback, useRef, useState } from 'react';
 import type { DocumentResult, EngineOptions, PageResult } from '@ocr-lab/engine-api';
-import { getPool } from '../runtime/ocr';
+import { devicePlan, getPool, type PlanSource } from '../runtime/ocr';
 
 export type OcrRun = DocumentResult & { order: number[] };
+
+/** What a run was started with: the file, the pool shape, when. */
+export interface RunInfo {
+  fileName: string;
+  options: EngineOptions;
+  workers: number;
+  threads: number;
+  planSource: PlanSource;
+  startedAt: number;
+}
 
 export type OcrState =
   | { status: 'idle' }
@@ -13,17 +23,18 @@ export type OcrState =
       stages: Record<number, string>;
       /** Page indices in the order their results arrived. */
       arrivals: number[];
+      info: RunInfo;
       message?: string;
     };
 
-const emptyRun = (pageCount: number): OcrRun => ({
+const emptyRun = (pageCount: number, order: number[]): OcrRun => ({
   pageCount,
   pages: new Array<PageResult | null>(pageCount).fill(null),
   done: 0,
   inOrder: 0,
   cancelled: false,
   ms: 0,
-  order: Array.from({ length: pageCount }, (_, i) => i),
+  order,
 });
 
 /** Runs a document through the page-worker pool, streaming page results into state. */
@@ -32,13 +43,29 @@ export function useOcr() {
   const abort = useRef<AbortController | null>(null);
 
   const run = useCallback(
-    async (file: File, password: string | null, pageCount: number, options: EngineOptions) => {
+    async (
+      file: File,
+      password: string | null,
+      pageCount: number,
+      options: EngineOptions,
+      pages?: number[],
+    ) => {
       abort.current?.abort();
       const ac = new AbortController();
       abort.current = ac;
       const arrivals: number[] = [];
       let stages: Record<number, string> = {};
-      let current: OcrRun = emptyRun(pageCount);
+      const order = pages ?? Array.from({ length: pageCount }, (_, i) => i);
+      let current: OcrRun = emptyRun(pageCount, order);
+      const plan = devicePlan();
+      const info: RunInfo = {
+        fileName: file.name,
+        options,
+        workers: Math.min(plan.workers, order.length),
+        threads: plan.threadsPerWorker,
+        planSource: plan.source,
+        startedAt: performance.now(),
+      };
       const publish = (status: 'running' | 'done' | 'cancelled' | 'error', message?: string) => {
         if (abort.current === ac || status !== 'running')
           setState({
@@ -46,6 +73,7 @@ export function useOcr() {
             run: { ...current, pages: current.pages.slice() },
             stages,
             arrivals: arrivals.slice(),
+            info,
             message,
           });
       };
@@ -53,7 +81,7 @@ export function useOcr() {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const result = await getPool().run(
-          { bytes, password, options, pageCount },
+          { bytes, password, options, pageCount, pages: order },
           {
             signal: ac.signal,
             onPage: (p, d) => {

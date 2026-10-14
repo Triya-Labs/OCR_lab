@@ -8,7 +8,8 @@ import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
 import { devicePlan } from './runtime/ocr';
 import { DEFAULT_OPTIONS as ENGINE_DEFAULTS } from '@ocr-lab/engine-api';
-import { TopBar, type EngineOptions, DEFAULT_OPTIONS } from './ui/TopBar';
+import { TopBar, type UiOptions, DEFAULT_UI_OPTIONS } from './ui/TopBar';
+import { parsePageRange } from './page-range';
 import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
 import { PageList } from './ui/PageList';
@@ -37,7 +38,7 @@ export function App() {
   const [needRefresh] = sw.needRefresh;
   const [file, setFile] = useState<File | null>(null);
   const [page, setPage] = useState(0);
-  const [options, setOptions] = useState<EngineOptions>(DEFAULT_OPTIONS);
+  const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
   const [panelOpen, setPanelOpen] = useState(false);
   const onFile = useCallback((f: File) => {
     setFile(f);
@@ -54,22 +55,32 @@ export function App() {
   const { reset: resetOcr } = ocr;
   useEffect(() => resetOcr(), [file, resetOcr]);
   const coreInstalled = complete('indra-core@v3.1');
+  const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
+  const pagesError = range && 'error' in range ? range.error : null;
   const runBlocked =
     doc.status !== 'open'
       ? 'Open a PDF first'
       : !coreInstalled
         ? 'Download the core models first (Make available offline)'
-        : null;
+        : pagesError
+          ? `Pages: ${pagesError}`
+          : null;
   const onRun = () => {
-    if (doc.status !== 'open' || !file) return;
-    void ocr.run(file, doc.password, doc.pageCount, {
-      ...ENGINE_DEFAULTS,
-      mode: options.mode,
-      dpi: options.dpi,
-      furniture: options.furniture,
-      cjk: options.cjk && complete('indra-cjk@v3.1'),
-      maxPagePixels: devicePlan().maxPagePixels,
-    });
+    if (doc.status !== 'open' || !file || !range || 'error' in range) return;
+    const { pages: _, ...engine } = options;
+    void ocr.run(
+      file,
+      doc.password,
+      doc.pageCount,
+      {
+        ...ENGINE_DEFAULTS,
+        ...engine,
+        math: false,
+        cjk: options.cjk && complete('indra-cjk@v3.1'),
+        maxPagePixels: devicePlan().maxPagePixels,
+      },
+      range.pages,
+    );
   };
   const shellReady = typeof navigator !== 'undefined' && !!navigator.serviceWorker?.controller;
   const missingBytes = REQUIRED.filter((p) => !complete(p.id)).reduce(
@@ -89,6 +100,7 @@ export function App() {
         cjkInstalled={complete('indra-cjk@v3.1')}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
+        pagesError={pagesError}
         runBlocked={runBlocked}
         running={ocr.state.status === 'running'}
         onRun={onRun}
@@ -122,6 +134,7 @@ export function App() {
         modelsReady={requiredInstalled}
         engine={engine}
         doc={doc}
+        ocr={ocr.state}
       />
       {panelOpen && (
         <OfflinePanel packs={packs} engine={engine} onClose={() => setPanelOpen(false)} />

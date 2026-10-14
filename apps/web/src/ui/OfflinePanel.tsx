@@ -5,6 +5,7 @@ import type { EngineState } from '../hooks/useEngine';
 import { getViewer } from '../runtime/viewer';
 import type { ModelCheck } from '../runtime/viewer-api';
 import { formatBytes } from '../format';
+import { PoolSettings } from './PoolSettings';
 
 export function OfflinePanel({
   packs,
@@ -41,16 +42,17 @@ export function OfflinePanel({
       className="overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Offline engine and models"
+      aria-label="Settings"
       onClick={onClose}
     >
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>Offline engine and models</h2>
+          <h2>Settings</h2>
           <button className="ghost" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </header>
+        <h3>Offline engine and models</h3>
         <p className="muted">
           Everything downloads once from this site and stays on your device. Each file is checked
           against its published SHA-256 before it is stored.
@@ -148,8 +150,14 @@ export function OfflinePanel({
             ? 'unknown'
             : packs.persisted
               ? 'granted'
-              : 'not granted (the browser may evict the files when space runs low)'}
+              : 'not granted (the browser may evict the files when space runs low)'}{' '}
+          {packs.persisted === false && (
+            <button className="link-button" onClick={() => void packs.persist()}>
+              Ask again
+            </button>
+          )}
         </p>
+        <PoolSettings />
       </div>
     </div>
   );

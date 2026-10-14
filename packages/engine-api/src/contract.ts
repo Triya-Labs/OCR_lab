@@ -95,13 +95,6 @@ export interface DocumentResult {
   cancelled: boolean;
   /** Wall time of the run (ms). */
   ms: number;
-}
-
-/** Markdown of the document so far: pages in order, as far as they are done without a gap. */
-export function documentMarkdown(doc: DocumentResult): string {
-  return doc.pages
-    .slice(0, doc.inOrder)
-    .map((p) => p!.markdown)
-    .filter(Boolean)
-    .join('\n\n');
+  /** Pages the run processes, in reading order (default: every page). */
+  order?: number[];
 }

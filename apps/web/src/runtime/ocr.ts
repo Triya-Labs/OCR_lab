@@ -4,33 +4,51 @@
 import * as Comlink from 'comlink';
 import { PagePool, poolPlan, type PageWorker, type PoolPlan } from '@ocr-lab/engine-api';
 import type { PageWorkerApi } from '../workers/page.worker';
+import { getSettings } from '../settings';
 
 /** Pages a worker processes before it is replaced (WASM memory never shrinks). */
 export const RECYCLE_AFTER = 40;
 /** How long a cancelled page may take to stop before its worker is terminated. */
 export const CANCEL_GRACE_MS = 3000;
 
-/**
- * The pool plan for this device (architecture §5). The lab can override the
- * shape with ?workers=N&threads=M in the URL (benchmarks).
- */
-export function devicePlan(): PoolPlan {
+export type PlanSource = 'device' | 'settings' | 'url';
+
+/** The device default (architecture §5): one single-threaded worker per core, memory permitting. */
+export function deviceDefault(): PoolPlan {
   const nav = navigator as Navigator & { deviceMemory?: number };
-  const plan = poolPlan({
+  return poolPlan({
     hardwareConcurrency: nav.hardwareConcurrency ?? 1,
     crossOriginIsolated: globalThis.crossOriginIsolated ?? false,
     deviceMemory: nav.deviceMemory,
   });
+}
+
+/**
+ * The pool plan for this tab: the device default, unless Settings override the
+ * shape, or the URL does (?workers=N&threads=M, for benchmarks).
+ */
+export function devicePlan(): PoolPlan & { source: PlanSource } {
+  const plan = deviceDefault();
   const q = new URLSearchParams(globalThis.location?.search ?? '');
-  const int = (k: string) => {
-    const v = Number(q.get(k));
-    return Number.isInteger(v) && v >= 1 && v <= 16 ? v : null;
+  const int = (v: unknown) => {
+    const n = Number(v);
+    return v !== null && Number.isInteger(n) && n >= 1 && n <= 16 ? n : null;
   };
+  const st = getSettings();
+  const url = { workers: int(q.get('workers')), threads: int(q.get('threads')) };
+  const set = { workers: int(st.workers), threads: int(st.threads) };
+  const source: PlanSource =
+    url.workers !== null || url.threads !== null
+      ? 'url'
+      : set.workers !== null || set.threads !== null
+        ? 'settings'
+        : 'device';
   return {
     ...plan,
-    workers: int('workers') ?? plan.workers,
+    source,
+    workers: url.workers ?? set.workers ?? plan.workers,
     threadsPerWorker: globalThis.crossOriginIsolated
-      ? (int('threads') ?? plan.threadsPerWorker)
+      ? (url.threads ?? set.threads ?? plan.threadsPerWorker)
       : 1,
   };
 }
@@ -79,10 +97,17 @@ export function createPageWorker(threads: number): PageWorker {
 }
 
 let pool: PagePool | null = null;
+let poolThreads = 0;
 
+/** The tab's pool, (re)built for the current plan: a changed shape applies at the next run. */
 export function getPool(): PagePool {
+  const plan = devicePlan();
+  if (pool && (pool.size !== plan.workers || poolThreads !== plan.threadsPerWorker)) {
+    pool.dispose();
+    pool = null;
+  }
   if (!pool) {
-    const plan = devicePlan();
+    poolThreads = plan.threadsPerWorker;
     pool = new PagePool(() => createPageWorker(plan.threadsPerWorker), {
       size: plan.workers,
       recycleAfter: RECYCLE_AFTER,
