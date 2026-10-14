@@ -7,6 +7,8 @@ import type { ModelCheck } from '../runtime/viewer-api';
 import { formatBytes } from '../format';
 import { PoolSettings } from './PoolSettings';
 import { HistorySettings } from './HistorySettings';
+import { DiagnosticsSettings } from './DiagnosticsSettings';
+import type { OcrState } from '../hooks/useOcr';
 import type { HistoryRecord } from '../history';
 
 export function OfflinePanel({
@@ -14,9 +16,12 @@ export function OfflinePanel({
   engine,
   onClose,
   onShowRun,
+  ocr,
 }: {
   packs: PacksState;
   engine: EngineState;
+  /** The current run, for the diagnostics report (no document content). */
+  ocr: OcrState;
   onClose: () => void;
   onShowRun: (rec: HistoryRecord) => void;
 }) {
@@ -168,6 +173,7 @@ export function OfflinePanel({
             onClose();
           }}
         />
+        <DiagnosticsSettings packs={packs} engine={engine} ocr={ocr} />
       </div>
     </div>
   );

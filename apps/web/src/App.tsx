@@ -209,6 +209,7 @@ export function App() {
           engine={engine}
           onClose={() => setPanelOpen(false)}
           onShowRun={ocr.show}
+          ocr={ocr.state}
         />
       )}
     </div>
