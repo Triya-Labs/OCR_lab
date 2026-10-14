@@ -1,15 +1,16 @@
-// End to end, mode=ocr: every fixture page rendered with packages/pdfium and run
-// through the TypeScript pipeline on onnxruntime-web (WASM), scored against the
-// golden pages with score.ts (the port of tools/reference/compare.py). Beyond the
-// gates, line boxes, texts, blocks and markdown must be identical; confidences
-// may differ in the last digit (onnxruntime-web vs native float outputs).
+// End to end, every non-math config (auto, ocr, text, furniture, CJK, a locked
+// PDF): each fixture converted by the TypeScript Converter on packages/pdfium
+// and onnxruntime-web (WASM), scored against the golden pages with score.ts (the
+// port of tools/reference/compare.py). Beyond the gates, line boxes, texts,
+// blocks, markdown, notes and sources must be identical; OCR confidences may
+// differ in the last digit (onnxruntime-web vs native float outputs).
 // The candidate tree goes to .work/parity-test for compare.py.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GOLDEN, REPO } from '@ocr-lab/golden';
-import { fixturesFor, loadOcr, OCR_CONFIGS, ocrFixture, writeResult } from '../parity/harness';
+import { CONFIGS, fixturesFor, loadOcr, runFixture, writeResult } from '../parity/harness';
 import { compare, degrade, formatRows, loadTree, type Row, type Tree } from '../parity/score';
 
 const OUT = join(REPO, '.work/parity-test');
@@ -38,11 +39,11 @@ describe('score.ts reproduces compare.py', () => {
   });
 });
 
-describe.each(Object.keys(OCR_CONFIGS))('%s: end to end', (config) => {
+describe.each(Object.keys(CONFIGS))('%s: end to end', (config) => {
   it('every page passes the parity gates, with identical lines, blocks and markdown', async () => {
-    const ocr = await loadOcr(OCR_CONFIGS[config]!.models);
+    const ocr = await loadOcr(CONFIGS[config]!.models, CONFIGS[config]!.furniture);
     for (const fx of fixturesFor(config))
-      writeResult(OUT, fx, config, await ocrFixture(fx, config, ocr));
+      writeResult(OUT, fx, config, await runFixture(fx, config, ocr));
     const golden = loadTree(GOLDEN, [config]);
     const cand = loadTree(OUT, [config]);
     const { rows, ok } = compare(golden, cand);
@@ -61,7 +62,7 @@ describe.each(Object.keys(OCR_CONFIGS))('%s: end to end', (config) => {
         cp.lines.forEach((l, k) =>
           expect(Math.abs(l.conf! - gp.lines[k]!.conf!), where).toBeLessThanOrEqual(1e-4 + 1e-12),
         );
-        for (const f of ['blocks', 'markdown', 'skew', 'timing_keys'])
+        for (const f of ['blocks', 'markdown', 'skew', 'source', 'note', 'timing_keys'])
           expect(cp[f], `${where} ${f}`).toEqual(gpx[f]);
       }
     }
