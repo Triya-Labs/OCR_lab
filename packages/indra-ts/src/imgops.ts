@@ -388,6 +388,8 @@ export function warpAffineF32Constant(
   const { width: w, height: h, data: S } = src;
   const { m, vecEnd } = warpSetup(w, M, lanes);
   const [m0, m1, m2, m3, m4, m5] = m;
+  const wi = w - 1;
+  const hi = h - 1;
   for (let y = 0; y < h; y++) {
     const ym1 = f32(y * m1);
     const ym4 = f32(y * m4);
@@ -404,13 +406,23 @@ export function warpAffineF32Constant(
       }
       const ix = Math.floor(sx);
       const iy = Math.floor(sy);
+      const fx = f32(sx - ix);
+      const fy = f32(sy - iy);
+      if (ix >= 0 && iy >= 0 && ix < wi && iy < hi) {
+        // All four taps inside (most pixels): the same arithmetic without the checks.
+        const r = iy * w + ix;
+        const q00 = S[r]!;
+        const q10 = S[r + w]!;
+        const u0 = f32(fx * f32(S[r + 1]! - q00) + q00);
+        const u1 = f32(fx * f32(S[r + w + 1]! - q10) + q10);
+        out[y * w + x] = f32(fy * f32(u1 - u0) + u0);
+        continue;
+      }
       // Fully outside: all four taps are border zeros.
       if (ix < -1 || ix >= w || iy < -1 || iy >= h) {
         out[y * w + x] = 0;
         continue;
       }
-      const fx = f32(sx - ix);
-      const fy = f32(sy - iy);
       const in0 = iy >= 0;
       const in1 = iy + 1 < h;
       const inL = ix >= 0;
