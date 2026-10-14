@@ -187,7 +187,13 @@ export function App() {
           selected={sel?.page === page ? sel.block : null}
           onSelect={(b) => selectBlock(page, b)}
         />
-        <ResultsPane ocr={ocr.state} page={page} selected={sel} onSelect={selectBlock} />
+        <ResultsPane
+          ocr={ocr.state}
+          page={page}
+          selected={sel}
+          onSelect={selectBlock}
+          pdf={active && file && doc.status === 'open' ? { file, password: doc.password } : null}
+        />
       </main>
       <StatusBar
         shellReady={shellReady}

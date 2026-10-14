@@ -1,4 +1,4 @@
-# Device checklist (S7 acceptance, manual)
+# Device checklist (S7 and S8 acceptance, manual)
 
 The Playwright suite covers the offline flow in headless Chromium
 (`e2e/offline-flow.spec.ts`). This checklist is the same flow by hand on real
@@ -32,6 +32,12 @@ device and date; keep failures with a note.
 9. **History** (Settings, opt-in): the run is listed after a reload and "Show"
    brings its results back; "Clear history" empties it.
 10. **About**: the model license notice and use restrictions are shown.
+11. **Exports** (S8), still offline: Export → every item downloads. Open the
+    searchable PDF of `multipage-mixed.pdf` in Chrome's viewer **and Acrobat
+    Reader**: search for "turbidity" finds it on page 2 (the scanned page), and
+    selecting text there highlights the scanned words. The DOCX opens in Word
+    (headings, lists, three tables), the XLSX in Excel (three sheets), the CSVs
+    in Excel with their accents intact; the ZIP holds every format.
 
 Also note: the pool shape in Settings (default and actual), pages/s on
 `multipage-mixed.pdf`, and anything the browser killed (a worker out of

@@ -7,6 +7,7 @@
 import * as Comlink from 'comlink';
 import { Pdfium, PdfiumError, type PdfDocument } from '@ocr-lab/pdfium';
 import { configureOrt, ort, ortThreads, Session } from '@ocr-lab/ort';
+import { searchablePdf } from '@ocr-lab/formats/searchable';
 import type {
   ViewerApi,
   EngineInfo,
@@ -137,6 +138,17 @@ const api: ViewerApi = {
       }
     }
     return out;
+  },
+
+  async searchablePdf(data, password, pages) {
+    if (!pdfium) throw new Error('engine not initialized');
+    const copy = pdfium.open(data, password);
+    try {
+      const out = searchablePdf(copy, pages);
+      return Comlink.transfer(out, [out.pdf.buffer]);
+    } finally {
+      copy.close();
+    }
   },
 };
 

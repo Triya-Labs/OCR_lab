@@ -16,7 +16,7 @@ S4 Port: OCR path (det → rec → order → layout → markdown) ◄─ biggest
 S5 Port: text-layer path + auto/ocr/text modes ───────────────────────┤
 S6 Worker pool, scheduling, streaming, cancellation ──────────────────┤
 S7 PWA UI: viewer, overlays, tabs, options, offline install ──────────┤  ← first usable prototype
-S8 Output formats: md/html/json/chunks/jsonl/txt → searchable PDF/DOCX/CSV
+S8 Output formats: md/html/json/chunks/jsonl/txt → searchable PDF/DOCX/CSV ✅
 S9 Hardening & perf: devices, memory, math pack, WebGPU/int8 experiments
 S10 Lab expansion: engine adapters (tesseract.js …), benchmark & scoring
 ```
@@ -364,7 +364,7 @@ deployment is left to Workers Builds.
 
 ---
 
-## S8: Output formats
+## S8: Output formats ✅ (done)
 
 **S8a** (Datalab parity): markdown (+paginate), html (+block ids), json block
 tree, chunks, Indra JSONL, txt, ZIP. Snapshot tests on fixtures. Field names
@@ -376,8 +376,60 @@ a Noto subset for other scripts), DOCX (lazy `docx` chunk), CSV/XLSX per table.
 selectable/searchable in Chrome's and Acrobat's viewers, and `pdftotext`
 recovers the text). Exports work offline.
 
-**Session prompt**: the full, self-contained one is in
-[next-session-S8.md](next-session-S8.md). Short form:
+**Delivered**
+- `packages/formats` (DOM-free): every exporter as a pure function of the run's
+  page results (`ExportDoc`). Datalab formats in marker's shapes
+  (`datalab.ts`): markdown with marker's paginate delimiter, standalone HTML
+  (one div per page, optional block ids), the JSON block tree (marker's keys and
+  order, ids, PDF-point boxes, section hierarchy across pages, table of
+  contents, page stats; Line children with confidence as an option), chunks.
+- The real sample: `tools/fixtures/datalab-samples/marker-json-shape.json`, the
+  text-free shape of marker's own committed JSON example, with its generator.
+- Office formats written in the lab (`office.ts`) on fflate 0.8.3 (MIT, no
+  dependencies): DOCX (headings, paragraphs, lists, tables with spans, a page
+  break between PDF pages), XLSX (a sheet per table, merges, numbers that round
+  trip), CSV per table, and the ZIP of everything. The `docx` library (five
+  runtime dependencies on caret ranges) and SheetJS (not on npm) were not needed.
+- Searchable PDF (`searchable.ts`, `glyphless.ts`): invisible text per OCR line
+  on `ocr`/`hybrid` pages, in a font generated per document (one empty glyph per
+  character used, loaded by PDFium as a CID font with a ToUnicode map), so every
+  script is searchable without shipping a font; S8b's Noto subset is not needed.
+  Hybrid pages get only the lines their text layer lacks. The PDFium wrapper
+  gains `loadFont`, `addText`, `generateContent`, `save`, `deviceToPageMatrix`,
+  `boundedText`.
+- UI: the Export menu (every format; items say why they are unavailable), the
+  HTML and Chunks tabs, the JSON tab's switch (Indra JSONL | Datalab block
+  tree). Office formats load as a lazy ~20 kB chunk, precached by the service
+  worker; the searchable PDF is made in the viewer worker on its own copy of the
+  PDF.
+
+**Verified**
+- Unit (`packages/formats/test`): page results recorded from the engine adapter
+  on nine fixtures (`make-results.ts`), each still equal to the golden pages;
+  JSON/chunk keys, ids and per-type HTML against the marker sample; markdown
+  equal to `indra-ocr --format md`; hierarchy across pages; injection escaped;
+  file snapshots of every Datalab format on `multipage-mixed`; well-formed
+  OOXML; a reproducible ZIP. **LibreOffice** reads the DOCX text and every XLSX
+  sheet back (skipped where `soffice` is missing). Searchable PDF on every
+  recorded fixture (turned 90°/180°, deskewed, /Rotate, crop box, hybrid, five
+  scripts): PDFium reads every OCR line back from inside its box, the page
+  renders byte for byte as before, text pages are untouched; **pdftotext**
+  recovers every line (skipped where missing).
+- e2e (`export.spec.ts`): with the network off, every format downloads from the
+  Export menu and holds what the run read (markdown equal to the Python
+  reference; the searchable PDF's OCR page read back by PDFium in Node).
+
+**Found**: marker's leaf blocks have `children: null` (so Line children became
+an option, off by default), chunks carry no markdown field, and the hierarchy is
+keyed by heading level (Indra's `##` is level 2). PDFium drops a line-end hyphen
+when extracting text (a soft break), so the tests compare without it. An
+encrypted PDF saves with its encryption (same password).
+
+**Not done here**: Acrobat (manual, `lab/bench/devices.md`); Chrome's viewer is
+PDFium, whose extraction the tests check. The chunk token-budget merge (a lab
+extra, off by default).
+
+**Session prompt** (used): [next-session-S8.md](next-session-S8.md). Short form:
 > Read `docs/indra-pwa/03-output-formats.md` and the others. Do Stage S8a (then S8b if time allows): implement `packages/formats` exporters as pure functions of `DocumentResult`, wire them into the Export menu and result tabs, with snapshot tests on the fixtures.
 
 ---
@@ -398,6 +450,9 @@ recovers the text). Exports work offline.
   6. int8/fp16 variants (only if WebGPU/WebNN make them pay off).
 - Error telemetry: none by default (privacy). An opt-in "copy diagnostics"
   button.
+
+**Session prompt**: the full, self-contained one is in
+[next-session-S9.md](next-session-S9.md).
 
 ## S10: Lab expansion
 

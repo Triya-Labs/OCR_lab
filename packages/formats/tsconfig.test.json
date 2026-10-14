@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The recorder (test/make-results.ts) runs the engine on packages/ort, which
+    // needs the DOM lib; src stays checked without it (exporters are DOM-free).
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src", "test"]
+}

@@ -630,6 +630,50 @@ table.timings td {
   font-size: 12px;
   padding: 2px 8px;
 }
+/* S8: export menu, JSON format switch */
+.export {
+  position: relative;
+}
+.export-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  width: min(340px, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  padding: 4px;
+}
+.ocr-summary-row .export-menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  background: transparent;
+}
+.ocr-summary-row .export-menu button:not(:disabled):hover,
+.ocr-summary-row .export-menu button:focus-visible {
+  background: var(--bg);
+}
+.export-menu p {
+  margin: 4px 8px;
+}
+.seg {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
 .whole-bar {
   display: flex;
   gap: 6px;

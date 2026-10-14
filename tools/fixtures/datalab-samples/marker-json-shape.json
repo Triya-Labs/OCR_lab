@@ -1,0 +1,459 @@
+{
+ "source": {
+  "repo": "https://github.com/datalab-to/marker",
+  "commit": "e7c67f1d239ea6a805cbf4ed6c6b2056d435e22d",
+  "file": "data/examples/json/multicolcnn.json",
+  "note": "marker's own committed output (the renderer behind Datalab's API); text removed"
+ },
+ "document_keys": [
+  "children",
+  "block_type"
+ ],
+ "document_model_keys": [
+  "children",
+  "block_type",
+  "metadata"
+ ],
+ "blocks": {
+  "Caption": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<p>…<a href=\"#page-8-5\">…</a>…</p>",
+   "id": "/page/N/Caption/N"
+  },
+  "Equation": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<p block-type=\"Equation\"><math display=\"block\">…</math></p>",
+   "id": "/page/N/Equation/N"
+  },
+  "Figure": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": null,
+   "id": "/page/N/Figure/N"
+  },
+  "FigureGroup": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "array",
+    "section_hierarchy": "object",
+    "images": "null"
+   },
+   "html": "<content-ref src='/page/1/Figure/0'></content-ref><content-ref src='/page/1/Caption/1'></content-ref>",
+   "id": "/page/N/FigureGroup/N"
+  },
+  "Footnote": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<p><sup>…</sup>…<a href=\"https://github.com/diptodip/counting\">…</a>…<a href=\"https://github.com/diptodip/counting\">…</a>…</p>",
+   "id": "/page/N/Footnote/N"
+  },
+  "ListGroup": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "array",
+    "section_hierarchy": "object",
+    "images": "null"
+   },
+   "html": "<p block-type='ListGroup'><ul><content-ref src='/page/7/ListItem/12'></content-ref><content-ref src='/page/7/ListItem/13'></content-ref><content-ref src='/page/7/ListItem/14'></content-ref></ul></p>",
+   "id": "/page/N/ListGroup/N"
+  },
+  "ListItem": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<li block-type=\"ListItem\">…<i>…</i>…<i>…</i><i>…</i>…</li>",
+   "id": "/page/N/ListItem/N"
+  },
+  "Page": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "array",
+    "section_hierarchy": "object",
+    "images": "null"
+   },
+   "html": null,
+   "id": "/page/N/Page/N"
+  },
+  "PageFooter": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "",
+   "id": "/page/N/PageFooter/N"
+  },
+  "PageHeader": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "",
+   "id": "/page/N/PageHeader/N"
+  },
+  "Picture": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": null,
+   "id": "/page/N/Picture/N"
+  },
+  "PictureGroup": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "array",
+    "section_hierarchy": "object",
+    "images": "null"
+   },
+   "html": "<content-ref src='/page/2/Picture/0'></content-ref><content-ref src='/page/2/Caption/1'></content-ref>",
+   "id": "/page/N/PictureGroup/N"
+  },
+  "SectionHeader": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<h1>…</h1>",
+   "id": "/page/N/SectionHeader/N"
+  },
+  "Table": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "array",
+    "section_hierarchy": "object",
+    "images": "null"
+   },
+   "html": "<table><tbody><tr><th>…</th><th>…</th></tr><tr><td>…</td><td>…</td></tr><tr><td>…</td><td>…</td></tr><tr><td>…</td><td>…</td></tr><tr><td>…</td><td>…</td></tr><tr><td>…</td><td>…</td></tr><tr><td>…</td><td>…</td></tr></tbody></table>",
+   "id": "/page/N/Table/N"
+  },
+  "TableCell": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<th>…</th>",
+   "id": "/page/N/TableCell/N"
+  },
+  "TableGroup": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "array",
+    "section_hierarchy": "object",
+    "images": "null"
+   },
+   "html": "<content-ref src='/page/5/Table/0'></content-ref><content-ref src='/page/5/Caption/1'></content-ref>",
+   "id": "/page/N/TableGroup/N"
+  },
+  "Text": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<p block-type=\"Text\">…</p>",
+   "id": "/page/N/Text/N"
+  },
+  "TextInlineMath": {
+   "keys": [
+    "id",
+    "block_type",
+    "html",
+    "polygon",
+    "bbox",
+    "children",
+    "section_hierarchy",
+    "images"
+   ],
+   "types": {
+    "id": "string",
+    "block_type": "string",
+    "polygon": "array",
+    "bbox": "array",
+    "children": "null",
+    "section_hierarchy": "object",
+    "images": "object"
+   },
+   "html": "<p block-type=\"TextInlineMath\" class=\"has-continuation\">…</p>",
+   "id": "/page/N/TextInlineMath/N"
+  }
+ },
+ "chunk": {
+  "source": "marker-pdf 2.0.0 renderers/chunk.py (FlatBlockOutput, ChunkOutput)",
+  "keys": [
+   "blocks",
+   "page_info",
+   "metadata"
+  ],
+  "block_keys": [
+   "id",
+   "block_type",
+   "html",
+   "page",
+   "polygon",
+   "bbox",
+   "section_hierarchy",
+   "images"
+  ],
+  "page_info_keys": [
+   "bbox",
+   "polygon"
+  ]
+ },
+ "markdown_paginate": {
+  "source": "marker-pdf 2.0.0 renderers/markdown.py",
+  "separator": "\n\n{<page_id>}------------------------------------------------\n\n"
+ }
+}

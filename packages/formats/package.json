@@ -1,0 +1,25 @@
+{
+  "name": "@ocr-lab/formats",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Output formats (docs/indra-pwa/03-output-formats.md): pure exporters of a run's page results. Datalab-style markdown, HTML, JSON block tree and chunks; CSV/XLSX tables, DOCX, ZIP; the searchable PDF's text layer. DOM-free.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./office": "./src/office.ts",
+    "./searchable": "./src/searchable.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@ocr-lab/engine-api": "workspace:*",
+    "@ocr-lab/indra-ts": "workspace:*",
+    "@ocr-lab/pdfium": "workspace:*",
+    "fflate": "0.8.3"
+  },
+  "devDependencies": {
+    "@ocr-lab/golden": "workspace:*",
+    "@ocr-lab/ort": "workspace:*"
+  }
+}

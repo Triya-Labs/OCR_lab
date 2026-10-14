@@ -119,25 +119,66 @@ export class Pdfium {
         if (!m.FPDF_ImportPages(dest, doc.handle, String(index + 1), at))
           throw new PdfiumError('page', `cannot import page ${index}`);
       });
-      const writer = m.PDFiumExt_OpenFileWriter();
-      try {
-        if (!m.PDFiumExt_SaveAsCopy(dest, writer)) throw new PdfiumError('unknown', 'cannot save');
-        const n = m.PDFiumExt_GetFileWriterSize(writer);
-        const ptr = this.malloc(Math.max(1, n));
-        try {
-          m.PDFiumExt_GetFileWriterData(writer, ptr, n);
-          return this.heap().HEAPU8.slice(ptr, ptr + n);
-        } finally {
-          this.free(ptr);
-        }
-      } finally {
-        m.PDFiumExt_CloseFileWriter(writer);
-      }
+      return this.save(dest);
     } finally {
       m.FPDF_CloseDocument(dest);
     }
   }
+
+  /** A document handle saved into memory (FPDF_SaveAsCopy through a file writer). */
+  save(doc: number): Uint8Array {
+    const m = this.m;
+    const writer = m.PDFiumExt_OpenFileWriter();
+    try {
+      if (!m.PDFiumExt_SaveAsCopy(doc, writer)) throw new PdfiumError('unknown', 'cannot save');
+      const n = m.PDFiumExt_GetFileWriterSize(writer);
+      const ptr = this.malloc(Math.max(1, n));
+      try {
+        m.PDFiumExt_GetFileWriterData(writer, ptr, n);
+        return this.heap().HEAPU8.slice(ptr, ptr + n);
+      } finally {
+        this.free(ptr);
+      }
+    } finally {
+      m.PDFiumExt_CloseFileWriter(writer);
+    }
+  }
+
+  /** A NUL-terminated UTF-16LE copy of `s` in the heap (FPDF_WIDESTRING); free it after use. */
+  wideString(s: string): number {
+    const ptr = this.malloc(2 * s.length + 2);
+    const h = this.heap().HEAPU8;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h[ptr + 2 * i] = c & 0xff;
+      h[ptr + 2 * i + 1] = c >> 8;
+    }
+    h[ptr + 2 * s.length] = 0;
+    h[ptr + 2 * s.length + 1] = 0;
+    return ptr;
+  }
 }
+
+/** A font loaded into a document for new text objects (FPDFText_LoadFont). */
+export class PdfFont {
+  private closed = false;
+
+  constructor(
+    readonly doc: PdfDocument,
+    readonly handle: number,
+    private dataPtr: number,
+  ) {}
+
+  close(): void {
+    if (this.closed) return;
+    this.doc.pdfium.m.FPDFFont_Close(this.handle);
+    this.doc.pdfium.free(this.dataPtr);
+    this.closed = true;
+  }
+}
+
+/** FPDF_FONT_TRUETYPE */
+export const FONT_TRUETYPE = 2;
 
 export class PdfDocument {
   private pages = new Set<PdfPage>();
@@ -170,6 +211,29 @@ export class PdfDocument {
 
   get openPages(): number {
     return this.pages.size;
+  }
+
+  /**
+   * Load a TrueType font for new text (as a CID font when `cid`: Identity-H,
+   * CID = glyph index, a ToUnicode map from the font's cmap). Close it after use.
+   */
+  loadFont(data: Uint8Array, cid = true): PdfFont {
+    this.check();
+    const pdf = this.pdfium;
+    const ptr = pdf.malloc(Math.max(1, data.length));
+    pdf.heap().HEAPU8.set(data, ptr);
+    const h = pdf.m.FPDFText_LoadFont(this.handle, ptr, data.length, FONT_TRUETYPE, cid);
+    if (!h) {
+      pdf.free(ptr);
+      throw new PdfiumError('unknown', 'cannot load the font');
+    }
+    return new PdfFont(this, h, ptr);
+  }
+
+  /** The document as it is now (edits included), saved into memory. */
+  save(): Uint8Array {
+    this.check();
+    return this.pdfium.save(this.handle);
   }
 
   close(): void {
@@ -293,6 +357,72 @@ export class PdfPage {
   }
 
   /**
+   * The affine map from device pixels of a page drawn at (0, 0) with size
+   * (sizeX, sizeY), unrotated, to page user space (FPDF_DeviceToPage at three
+   * corners): [a, b, c, d, e, f] with page = (a*x + c*y + e, b*x + d*y + f).
+   */
+  deviceToPageMatrix(
+    sizeX: number,
+    sizeY: number,
+  ): [number, number, number, number, number, number] {
+    this.check();
+    const pdf = this.doc.pdfium;
+    const out = pdf.malloc(16);
+    try {
+      const at = (x: number, y: number): [number, number] => {
+        if (!this.m.FPDF_DeviceToPage(this.handle, 0, 0, sizeX, sizeY, 0, x, y, out, out + 8))
+          throw new PdfiumError('unknown', 'FPDF_DeviceToPage failed');
+        const f = pdf.heap().HEAPF64;
+        return [f[out >> 3]!, f[(out >> 3) + 1]!];
+      };
+      const [e, f] = at(0, 0);
+      const [x1, y1] = at(sizeX, 0);
+      const [x2, y2] = at(0, sizeY);
+      return [(x1 - e) / sizeX, (y1 - f) / sizeX, (x2 - e) / sizeY, (y2 - f) / sizeY, e, f];
+    } finally {
+      pdf.free(out);
+    }
+  }
+
+  /**
+   * Add a text object: `text` in `font` at `fontSize`, placed by `matrix`
+   * ([a, b, c, d, e, f], text space to page space) and drawn in `renderMode`
+   * (TEXT_RENDER_INVISIBLE for a searchable layer). Call generateContent() after
+   * the last one.
+   */
+  addText(
+    font: PdfFont,
+    text: string,
+    matrix: [number, number, number, number, number, number],
+    renderMode = TEXT_RENDER_INVISIBLE,
+    fontSize = 1,
+  ): void {
+    this.check();
+    const m = this.m;
+    const pdf = this.doc.pdfium;
+    const obj = m.FPDFPageObj_CreateTextObj(this.doc.handle, font.handle, fontSize);
+    if (!obj) throw new PdfiumError('unknown', 'cannot create a text object');
+    const str = pdf.wideString(text);
+    try {
+      if (!m.FPDFText_SetText(obj, str) || !m.FPDFTextObj_SetTextRenderMode(obj, renderMode)) {
+        m.FPDFPageObj_Destroy(obj);
+        throw new PdfiumError('unknown', 'cannot set the text');
+      }
+    } finally {
+      pdf.free(str);
+    }
+    m.FPDFPageObj_Transform(obj, ...matrix);
+    m.FPDFPage_InsertObject(this.handle, obj);
+  }
+
+  /** Write the page's content stream after adding objects (FPDFPage_GenerateContent). */
+  generateContent(): void {
+    this.check();
+    if (!this.m.FPDFPage_GenerateContent(this.handle))
+      throw new PdfiumError('unknown', 'cannot write the page content');
+  }
+
+  /**
    * Page objects, descending into Form XObjects: pypdfium2
    * get_objects(max_depth=maxDepth) order and levels (level < maxDepth).
    */
@@ -381,6 +511,24 @@ export class PdfTextPage {
     const f = pdf.heap().HEAPF64;
     const k = p >> 3;
     return [f[k]!, f[k + 1]!, f[k + 2]!, f[k + 3]!];
+  }
+
+  /** The text inside a rectangle in page points (FPDFText_GetBoundedText). */
+  boundedText(left: number, top: number, right: number, bottom: number): string {
+    const pdf = this.page.doc.pdfium;
+    const n = this.m.FPDFText_GetBoundedText(this.handle, left, top, right, bottom, 0, 0);
+    if (n <= 0) return '';
+    const ptr = pdf.malloc(2 * (n + 1));
+    try {
+      const got = this.m.FPDFText_GetBoundedText(this.handle, left, top, right, bottom, ptr, n + 1);
+      const h = pdf.heap().HEAPU8;
+      let s = '';
+      for (let i = 0; i < got; i++)
+        s += String.fromCharCode(h[ptr + 2 * i]! | (h[ptr + 2 * i + 1]! << 8));
+      return s.replace(/\0+$/, '');
+    } finally {
+      pdf.free(ptr);
+    }
   }
 
   close(): void {
