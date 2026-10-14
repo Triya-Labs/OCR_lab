@@ -25,6 +25,12 @@ const ITEM = new RegExp(
   `^${WS}*(?:[•\\-–▪◦*·→]|\\(?\\p{Nd}{1,3}[.)]|\\(?[a-zA-Z][.)])(?:${WS}|$)`,
   'u',
 );
+
+/** Lab extra: does a line open a list item (as List-Group blocks are split into items)? */
+export function isListItem(text: string): boolean {
+  return ITEM.test(text);
+}
+
 // Python's \b is Unicode-aware: after a letter it means "no word character follows".
 const PLAIN_WORD = /^ [A-Za-z]{3,}(?![\p{L}\p{N}_])(?![_^{(])/u;
 

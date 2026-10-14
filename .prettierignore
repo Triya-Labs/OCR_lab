@@ -6,3 +6,5 @@ docs/
 *.md
 tools/
 packages/indra-ts/src/unicode15.ts
+packages/formats/test/data/
+packages/formats/test/__snapshots__/
