@@ -3,7 +3,7 @@
 // models needed; with the network off, Tesseract reads a scanned fixture page.
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { controlledBySW, FIXTURES, installPacks, openPdf, RUNTIME } from './helpers';
+import { controlledBySW, CORE, FIXTURES, installPacks, openPdf, RUNTIME } from './helpers';
 
 test('Tesseract reads a scanned page offline', async ({ page, context }) => {
   test.setTimeout(240_000);
@@ -32,4 +32,32 @@ test('Tesseract reads a scanned page offline', async ({ page, context }) => {
   expect(page0.note).toContain('tesseract.js@7.0.0');
   expect(page0.lines.length).toBeGreaterThan(20);
   await context.setOffline(false);
+});
+
+test('Compare: both engines on the same PDF, page by page', async ({ page }) => {
+  test.setTimeout(300_000);
+  await controlledBySW(page);
+  await installPacks(page, [...CORE, 'runtime-tesseract@7.0.0']);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await openPdf(page, join(FIXTURES, 'scan-article.pdf'));
+  await expect(page.getByTestId('doc')).toHaveText('1 pages');
+  const done = () =>
+    expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
+      timeout: 180_000,
+    });
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await done();
+  await page.getByRole('tab', { name: 'Compare' }).click();
+  await expect(page.getByText('Run this PDF with both engines')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Engine', exact: true }).selectOption('tesseract');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await done();
+  const scores = page.getByTestId('compare-scores-0');
+  await expect(scores).toBeVisible();
+  const [, cerPct] = /CER ([\d.]+)%/.exec((await scores.textContent())!)!;
+  // The same scanned article: the engines agree on most characters.
+  expect(Number(cerPct)).toBeLessThan(15);
+  await expect(
+    page.getByTestId('compare-page-0').locator('ins.diff, del.diff').first(),
+  ).toBeVisible();
 });

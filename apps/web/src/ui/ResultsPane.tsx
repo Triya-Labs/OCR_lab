@@ -19,8 +19,19 @@ import { EXPORTS, exportFile, unavailable, type ExportKind, type PdfSource } fro
 import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
 import { TESSERACT_ENGINE_ID } from '../runtime/tesseract-engine';
 import { LOW_CONF, blockColor } from './blocks';
+import { CompareView, type EngineRuns } from './CompareView';
 
-const TABS = ['Preview', 'Markdown', 'HTML', 'JSON', 'Chunks', 'Text', 'Lines', 'Timings'] as const;
+const TABS = [
+  'Preview',
+  'Markdown',
+  'HTML',
+  'JSON',
+  'Chunks',
+  'Text',
+  'Lines',
+  'Timings',
+  'Compare',
+] as const;
 type Tab = (typeof TABS)[number];
 
 interface Props {
@@ -31,6 +42,8 @@ interface Props {
   onSelect: (page: number, block: number | null) => void;
   /** The open PDF, when the results are a run of it (for the searchable PDF). */
   pdf: PdfSource | null;
+  /** The last finished run of each engine on the PDF shown (Compare tab). */
+  runs: EngineRuns;
 }
 
 type Active = Exclude<OcrState, { status: 'idle' }>;
@@ -49,7 +62,7 @@ function useExportDoc(ocr: Active): ExportDoc {
   );
 }
 
-export function ResultsPane({ ocr, page, selected, onSelect, pdf }: Props) {
+export function ResultsPane({ ocr, page, selected, onSelect, pdf, runs }: Props) {
   const [tab, setTab] = useState<Tab>('Preview');
   return (
     <section className="results" aria-label="Results">
@@ -82,6 +95,7 @@ export function ResultsPane({ ocr, page, selected, onSelect, pdf }: Props) {
               <LinesView ocr={ocr} page={page} selected={selected} onSelect={onSelect} />
             )}
             {tab === 'Timings' && <TimingsView ocr={ocr} />}
+            {tab === 'Compare' && <CompareView runs={runs} />}
           </>
         )}
       </div>

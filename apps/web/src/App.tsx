@@ -15,6 +15,7 @@ import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
 import { PageList, type PageStates } from './ui/PageList';
 import { ResultsPane } from './ui/ResultsPane';
+import type { EngineRuns } from './ui/CompareView';
 import { StatusBar } from './ui/StatusBar';
 import { About } from './ui/About';
 import { formatBytes } from './format';
@@ -73,6 +74,19 @@ export function App() {
     if (!same) resetOcr();
   }, [file, resetOcr]);
   const shown = ocr.state.status === 'idle' ? null : ocr.state;
+  // The last finished run of each engine, for the Compare tab (only runs of the PDF shown count).
+  const [finished, setFinished] = useState<EngineRuns>({});
+  useEffect(() => {
+    const s = ocr.state;
+    if (s.status === 'done' || s.status === 'cancelled')
+      setFinished((f) => ({ ...f, [s.info.options.engine ?? 'indra']: s }));
+  }, [ocr.state]);
+  const runs: EngineRuns = Object.fromEntries(
+    Object.entries(finished).filter(
+      ([, r]) =>
+        shown && r.info.fileName === shown.info.fileName && r.info.fileSize === shown.info.fileSize,
+    ),
+  );
   // A run from the history is drawn on the page only when its PDF is the open one.
   const active =
     shown && file && shown.info.fileName === file.name && shown.info.fileSize === file.size
@@ -198,6 +212,7 @@ export function App() {
           selected={sel}
           onSelect={selectBlock}
           pdf={active && file && doc.status === 'open' ? { file, password: doc.password } : null}
+          runs={runs}
         />
       </main>
       <StatusBar
