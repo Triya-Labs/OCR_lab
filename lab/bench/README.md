@@ -191,3 +191,109 @@ Same 4-vCPU VM as above.
   `workers = clamp(hc, 1, 4)` with one thread each is the throughput win; it
   needs the guard updated to the measured size first (S9, or S7 with the UI's
   pool settings).
+
+## S9: deskew search, and the performance experiments
+
+Same 4-vCPU VM type, but slower on the day than in S4 (model runs took ~45%
+longer for the same code), so only same-day, back-to-back numbers are compared.
+
+### Deskew search: 22% faster, bit for bit (shipped)
+
+`estimateSkew` warps the 800 px ink thumbnail ~31 times and sums its rows.
+Two changes keep every float operation as it was:
+`warpAffineF32Constant` takes a fast path when all four taps are inside the
+image (most pixels), and `pairwiseSumF32` keeps its eight float32 accumulators
+in locals instead of allocating a `Float32Array` per block.
+`pnpm bench --config ocr`, before and after, back to back (raw data
+`s9-ocr-before-node-wasm1.json`, `s9-ocr-node-wasm1.json`):
+
+| stage, ms over the 27 pages | before | after |
+|---|--:|--:|
+| `skew_estimate` | 18368 | **14377** (−22%) |
+| `orient_ms` (orientation + deskew) | 23395 | 19445 (−17%) |
+| model runs (`rec_run` + `det_run`, untouched: noise) | 22197 | 23432 |
+
+The imgops golden tests and every end-to-end parity config (math included)
+still pass. A WebAssembly version of the same loop was also tried
+(`lab/spikes/s9-deskew-wasm`): bit-exact but only ~10% faster than the
+JavaScript. The loop is latency-bound on float/double conversions (native
+scalar C runs at 17 ns/pixel here, the JavaScript at ~20–25); OpenCV's speed
+comes from 16-lane AVX-512 with fused multiply-adds, and WebAssembly has no
+deterministic FMA, so exact SIMD lanes would need f64x2 arithmetic (≤ 2x). Not
+shipped.
+
+### 1. WebGPU EP (op coverage and agreement; speed needs a real GPU)
+
+`lab/spikes/s9-webgpu`: onnxruntime-web 1.30.0's WebGPU bundle
+(`ort.webgpu.min.mjs` + the 26.8 MB `asyncify` WASM build) in the sandbox's
+Chromium on a software adapter (SwiftShader), each model run on WebGPU and on
+WASM with the same random inputs:
+
+| model | ops on CPU | integer outputs | max abs diff of float outputs |
+|---|---|---|--:|
+| det, orient, rec, rec_cjk, script, mathcls, math_enc | shape ops only (ORT's choice; "force CPU node count: 0") | equal | 2e-8 … 2e-4 |
+| order | shape ops only | equal | 1.8e-3 (logits) |
+
+- **Coverage is complete**: every operator of every model runs on the WebGPU EP.
+- **Not bit-exact**: float outputs differ from WASM in the low bits (order
+  logits by 1.8e-3), so the golden parity gates would need a run on real GPUs
+  (texts and boxes may hold; exact confidences and near-tie orders may not).
+- Speed on SwiftShader (seconds per model) says nothing about GPUs. Next step:
+  the browser parity run (`e2e/ocr.spec.ts` style) and the S6 benchmark with
+  `executionProviders: ['webgpu']` on a desktop with a GPU (devices.md), plus a
+  runtime pack for the asyncify build (+27 MB, only for WebGPU users).
+
+### 2. Reduced-operator ORT build (not built here)
+
+The models use 53 distinct ONNX operators (`lab/spikes/s9-ort-format/
+required_operators.config` is the build input). Building onnxruntime-web from
+source with `--include_ops_by_config` needs emsdk and a multi-hour ORT build;
+not done in this session. Expected gain: the 11 MB SIMD WASM shrinks (the
+runtime pack download), not the speed.
+
+### 3. ORT-format models (.ort): session creation 2x faster (not shipped)
+
+`lab/spikes/s9-ort-format/bench.ts`, onnxruntime-web 1.30.0 in Node (WASM, 1
+thread), median of 3 creations; outputs compared on the same inputs:
+
+| model | create .onnx (ms) | create .ort (ms) | warm run .onnx / .ort (ms) | outputs |
+|---|--:|--:|--:|---|
+| det | 49 | 22 | 233 / 231 | identical |
+| orient | 11 | 8 | 95 / 81 | identical |
+| rec | 57 | 26 | 86 / 88 | identical |
+| rec_cjk | 72 | 30 | 266 / 266 | identical |
+| order | 68 | 33 | 8 / 7 | identical |
+| math_enc | 117 | 53 | 80 / 87 | identical |
+
+About 90 ms less per page worker at start (the core models), outputs identical,
+runs equally fast, files ~3% larger. Shipping it means new packs not mirrored
+from the pinned Hugging Face commit (the edge pulls packs through from HF), for
+a cold-start gain only. Worth it together with the reduced-operator build, which
+needs ORT-format models anyway.
+
+### 4. Recognizer batching for WASM: keep indra-ocr's (no change)
+
+`lab/spikes/s9-rec-batching/bench.ts`: the 260 line crops of six scanned pages.
+
+| batching (lines, width ratio, columns) | rec ms | runs | lines identical to default |
+|---|--:|--:|--:|
+| indra-ocr default (64, 1.3, 64×640) | 6821 | 31 | 260/260 |
+| area ×2 / ×4 | 6910 / 6891 | 31 | 260/260 |
+| area ÷2 | 6734 | 33 | 260/260 |
+| ratio 2.0 | 7800 | 19 | 247/260 |
+| one line per run | 6175 | 260 | 167/260 |
+
+The recognizer is not padding-invariant: changing which lines share a batch
+changes their outputs, so any batching other than Python's breaks parity. The
+settings that keep the batches as they are change nothing measurable.
+
+### 5. Skip `script.onnx` on Latin pages (not worth it)
+
+The script classifier runs only with the Chinese option, on the page's line
+crops: ~8–12 ms per batch in the WebGPU spike's WASM column. Skipping it would
+save that, and change results whenever it would have found Chinese.
+
+### 6. int8 / fp16 variants: not pursued
+
+Only worth it if WebGPU (or WebNN) makes them pay off, which needs the GPU
+measurements of experiment 1 first.

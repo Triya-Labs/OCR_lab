@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>WebGPU EP probe</title>
+<script type="module">
+  // Each model on the WebGPU EP and on WASM, the same random inputs: do the
+  // outputs agree, and which nodes fall back to the CPU? (Served with its
+  // models and onnxruntime-web 1.30.0's webgpu bundle; see run.mjs.)
+  import * as ort from './ort.webgpu.min.mjs';
+  ort.env.wasm.numThreads = 1;
+  ort.env.logLevel = 'verbose';
+  const rnd = (dims, seed = 1) => {
+    let s = seed;
+    const n = dims.reduce((a, b) => a * b, 1);
+    const d = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      d[i] = (s % 1000) / 1000;
+    }
+    return new ort.Tensor('float32', d, dims);
+  };
+  const i64 = (v, dims = [v.length]) => new ort.Tensor('int64', BigInt64Array.from(v.map(BigInt)), dims);
+  const line = () => ({ x: rnd([4, 1, 32, 512]), widths: i64([512, 480, 300, 256]) });
+  const FEEDS = {
+    det: () => ({ x: rnd([1, 1, 1024, 800]) }),
+    orient: () => ({ x: rnd([1, 1, 768, 768]) }),
+    rec: line,
+    rec_cjk: line,
+    script: line,
+    mathcls: line,
+    order: () => ({ feats: rnd([1, 40, 16]), mask: new ort.Tensor('bool', new Uint8Array(40).fill(1), [1, 40]) }),
+    math_enc: () => ({ x: rnd([2, 1, 64, 512]), widths: i64([512, 400]) }),
+  };
+  const results = [];
+  for (const [name, feeds] of Object.entries(FEEDS)) {
+    const row = { model: name };
+    const outs = {};
+    for (const ep of ['wasm', 'webgpu']) {
+      try {
+        const s = await ort.InferenceSession.create(`./${name}.onnx`, { executionProviders: [ep] });
+        const f = feeds();
+        const used = Object.fromEntries(s.inputNames.map((n) => [n, f[n]]));
+        let t0 = performance.now();
+        outs[ep] = await s.run(used);
+        row[`${ep}_first_ms`] = Math.round(performance.now() - t0);
+        t0 = performance.now();
+        await s.run(used);
+        row[`${ep}_warm_ms`] = Math.round(performance.now() - t0);
+        await s.release();
+      } catch (e) {
+        row[`${ep}_error`] = String(e).slice(0, 300);
+      }
+    }
+    if (outs.wasm && outs.webgpu) {
+      let maxAbs = 0;
+      let argmaxSame = true;
+      for (const k of Object.keys(outs.wasm)) {
+        const a = outs.wasm[k].data;
+        const b = outs.webgpu[k].data;
+        for (let i = 0; i < a.length; i++) {
+          const d = Math.abs(Number(a[i]) - Number(b[i]));
+          if (d > maxAbs) maxAbs = d;
+        }
+        if (outs.wasm[k].type !== 'float32') argmaxSame &&= a.every((v, i) => v === b[i]);
+      }
+      row.max_abs_diff = maxAbs;
+      row.int_outputs_equal = argmaxSame;
+    }
+    results.push(row);
+  }
+  window.__results = results;
+</script>
