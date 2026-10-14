@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Tests and the parity harness use packages/ort, which needs the DOM lib;
+    // src stays checked without it (tsconfig.json: the port is DOM-free).
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src", "test", "parity"]
+}

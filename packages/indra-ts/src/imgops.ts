@@ -8,7 +8,13 @@
 //   getRotationMatrix2D, np.rot90
 // Ported from OpenCV (Apache-2.0); see docs/indra-pwa/04-python-to-ts-port-map.md §2.
 
-import { clampInt, f32, fmaF32, roundHalfEven } from './pymath';
+import { clampInt as clampInt_, roundHalfEven as roundHalfEven_ } from './pymath';
+
+// Module-local: imported bindings are property reads under Vitest's module
+// transform, which made the per-pixel loops several times slower in tests.
+const f32 = Math.fround;
+const roundHalfEven = roundHalfEven_;
+const clampInt = clampInt_;
 
 export interface GrayU8 {
   width: number;
@@ -155,15 +161,16 @@ function resizeArea(src: GrayU8, dw: number, dh: number, scaleX: number, scaleY:
   const D = new Uint8Array(dw * dh);
   const buf = new Float32Array(dw);
   const sum = new Float32Array(dw);
+  const { di: xdi, si: xsi, alpha: xal, n: xn } = xt;
   let prevDy = yt.di[0]!;
   for (let j = 0; j < yt.n; j++) {
     const beta = yt.alpha[j]!;
     const dy = yt.di[j]!;
     const rowOff = yt.si[j]! * sw;
     buf.fill(0);
-    for (let k = 0; k < xt.n; k++) {
-      const d = xt.di[k]!;
-      buf[d] = f32(buf[d]! + f32(S[rowOff + xt.si[k]!]! * xt.alpha[k]!));
+    for (let k = 0; k < xn; k++) {
+      const d = xdi[k]!;
+      buf[d] = f32(buf[d]! + f32(S[rowOff + xsi[k]!]! * xal[k]!));
     }
     if (dy !== prevDy) {
       store(prevDy);
@@ -312,45 +319,14 @@ function invertAffine(M: readonly number[]): number[] {
   return m;
 }
 
-type Fetch = (ix: number, iy: number) => number;
-
-function warpLinear(
-  width: number,
-  height: number,
-  M: readonly number[],
-  fetch: Fetch,
-  store: (i: number, v: number) => void,
-  lanes: number,
-): void {
-  const m = invertAffine(M).map(f32);
-  const [m0, m1, m2, m3, m4, m5] = m as [number, number, number, number, number, number];
-  const vecEnd = Math.floor(width / lanes) * lanes;
-  for (let y = 0; y < height; y++) {
-    const Mx = f32(f32(y * m1) + m2);
-    const My = f32(f32(y * m4) + m5);
-    for (let x = 0; x < width; x++) {
-      const vec = x < vecEnd;
-      let sx: number, sy: number;
-      if (vec) {
-        sx = fmaF32(m0, x, Mx);
-        sy = fmaF32(m3, x, My);
-      } else {
-        sx = f32(fmaF32(x, m0, f32(y * m1)) + m2);
-        sy = f32(fmaF32(x, m3, f32(y * m4)) + m5);
-      }
-      const ix = Math.floor(sx);
-      const iy = Math.floor(sy);
-      const fx = f32(sx - ix);
-      const fy = f32(sy - iy);
-      const p00 = fetch(ix, iy);
-      const p01 = fetch(ix + 1, iy);
-      const p10 = fetch(ix, iy + 1);
-      const p11 = fetch(ix + 1, iy + 1);
-      const v0 = fmaF32(fx, f32(p01 - p00), p00);
-      const v1 = fmaF32(fx, f32(p11 - p10), p10);
-      store(y * width + x, fmaF32(fy, f32(v1 - v0), v0));
-    }
-  }
+/**
+ * The inverse map as float32 and the first x of the scalar tail. Pixel (x, y)
+ * samples (sx, sy): the vector lanes compute fma(m0, x, y*m1 + m2), the scalar
+ * tail fma(x, m0, y*m1) + m2 (see WARP_SIMD_LANES).
+ */
+function warpSetup(width: number, M: readonly number[], lanes: number) {
+  const m = invertAffine(M).map(f32) as [number, number, number, number, number, number];
+  return { m, vecEnd: Math.floor(width / lanes) * lanes };
 }
 
 /** cv2.warpAffine(src, M, (w, h), flags=INTER_LINEAR, borderMode=BORDER_REPLICATE) on uint8. */
@@ -361,33 +337,95 @@ export function warpAffineU8Replicate(
 ): GrayU8 {
   const { width: w, height: h, data: S } = src;
   const out = new Uint8Array(w * h);
-  warpLinear(
-    w,
-    h,
-    M,
-    (ix, iy) => S[clampInt(iy, 0, h - 1) * w + clampInt(ix, 0, w - 1)]!,
-    (i, v) => (out[i] = sat8(roundHalfEven(v))),
-    lanes,
-  );
+  const { m, vecEnd } = warpSetup(w, M, lanes);
+  const [m0, m1, m2, m3, m4, m5] = m;
+  const xMax = w - 1;
+  const yMax = h - 1;
+  for (let y = 0; y < h; y++) {
+    const ym1 = f32(y * m1);
+    const ym4 = f32(y * m4);
+    const Mx = f32(ym1 + m2);
+    const My = f32(ym4 + m5);
+    for (let x = 0; x < w; x++) {
+      let sx: number, sy: number;
+      if (x < vecEnd) {
+        sx = f32(m0 * x + Mx);
+        sy = f32(m3 * x + My);
+      } else {
+        sx = f32(f32(x * m0 + ym1) + m2);
+        sy = f32(f32(x * m3 + ym4) + m5);
+      }
+      const ix = Math.floor(sx);
+      const iy = Math.floor(sy);
+      const fx = f32(sx - ix);
+      const fy = f32(sy - iy);
+      const x0 = ix < 0 ? 0 : ix > xMax ? xMax : ix;
+      const x1 = ix + 1 < 0 ? 0 : ix + 1 > xMax ? xMax : ix + 1;
+      const r0 = (iy < 0 ? 0 : iy > yMax ? yMax : iy) * w;
+      const r1 = (iy + 1 < 0 ? 0 : iy + 1 > yMax ? yMax : iy + 1) * w;
+      const p00 = S[r0 + x0]!;
+      const p01 = S[r0 + x1]!;
+      const p10 = S[r1 + x0]!;
+      const p11 = S[r1 + x1]!;
+      const v0 = f32(fx * (p01 - p00) + p00);
+      const v1 = f32(fx * (p11 - p10) + p10);
+      out[y * w + x] = sat8(roundHalfEven(f32(fy * f32(v1 - v0) + v0)));
+    }
+  }
   return { width: w, height: h, data: out };
 }
 
-/** cv2.warpAffine(src, M, (w, h)) on float32 (INTER_LINEAR, BORDER_CONSTANT 0). */
+/**
+ * cv2.warpAffine(src, M, (w, h)) on float32 (INTER_LINEAR, BORDER_CONSTANT 0).
+ * `out` (w * h) is reused when given, to save allocations in loops.
+ */
 export function warpAffineF32Constant(
   src: GrayF32,
   M: readonly number[],
   lanes = WARP_SIMD_LANES,
+  out = new Float32Array(src.width * src.height),
 ): GrayF32 {
   const { width: w, height: h, data: S } = src;
-  const out = new Float32Array(w * h);
-  warpLinear(
-    w,
-    h,
-    M,
-    (ix, iy) => (ix >= 0 && ix < w && iy >= 0 && iy < h ? S[iy * w + ix]! : 0),
-    (i, v) => (out[i] = v),
-    lanes,
-  );
+  const { m, vecEnd } = warpSetup(w, M, lanes);
+  const [m0, m1, m2, m3, m4, m5] = m;
+  for (let y = 0; y < h; y++) {
+    const ym1 = f32(y * m1);
+    const ym4 = f32(y * m4);
+    const Mx = f32(ym1 + m2);
+    const My = f32(ym4 + m5);
+    for (let x = 0; x < w; x++) {
+      let sx: number, sy: number;
+      if (x < vecEnd) {
+        sx = f32(m0 * x + Mx);
+        sy = f32(m3 * x + My);
+      } else {
+        sx = f32(f32(x * m0 + ym1) + m2);
+        sy = f32(f32(x * m3 + ym4) + m5);
+      }
+      const ix = Math.floor(sx);
+      const iy = Math.floor(sy);
+      // Fully outside: all four taps are border zeros.
+      if (ix < -1 || ix >= w || iy < -1 || iy >= h) {
+        out[y * w + x] = 0;
+        continue;
+      }
+      const fx = f32(sx - ix);
+      const fy = f32(sy - iy);
+      const in0 = iy >= 0;
+      const in1 = iy + 1 < h;
+      const inL = ix >= 0;
+      const inR = ix + 1 < w;
+      const r0 = iy * w;
+      const r1 = r0 + w;
+      const p00 = in0 && inL ? S[r0 + ix]! : 0;
+      const p01 = in0 && inR ? S[r0 + ix + 1]! : 0;
+      const p10 = in1 && inL ? S[r1 + ix]! : 0;
+      const p11 = in1 && inR ? S[r1 + ix + 1]! : 0;
+      const v0 = f32(fx * f32(p01 - p00) + p00);
+      const v1 = f32(fx * f32(p11 - p10) + p10);
+      out[y * w + x] = f32(fy * f32(v1 - v0) + v0);
+    }
+  }
   return { width: w, height: h, data: out };
 }
 
