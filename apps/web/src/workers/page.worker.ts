@@ -5,6 +5,7 @@
 // the pool sets (read as the page enters each stage), or a message when the page
 // is not cross-origin isolated.
 
+import { wasmMemoryBytes } from './wasm-memory'; // first: tracks the WASM memories below
 import * as Comlink from 'comlink';
 import type { EngineOptions, PageProgress, PageResult } from '@ocr-lab/engine-api';
 import type { OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
@@ -32,6 +33,8 @@ export interface PageWorkerApi {
   process(index: number, onProgress: (p: PageProgress) => void): Promise<PageResult>;
   /** Message-based cancel (when there is no shared flag). */
   cancel(): void;
+  /** WebAssembly linear memory this worker holds (PDFium + ONNX Runtime), in bytes. */
+  memory(): number;
 }
 
 let pdfium: Pdfium | null = null;
@@ -102,6 +105,16 @@ const api: PageWorkerApi = {
   cancel() {
     cancelled = true;
   },
+
+  memory() {
+    return wasmMemoryBytes();
+  },
 };
+
+// For tests and diagnostics (Playwright reads it through worker.evaluate). ONNX
+// Runtime's thread workers load this bundle too and share its memory: only an
+// initialized page worker reports.
+(self as unknown as { __wasmMemoryBytes: () => number }).__wasmMemoryBytes = () =>
+  pdfium ? wasmMemoryBytes() : 0;
 
 Comlink.expose(api);

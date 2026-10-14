@@ -1,10 +1,11 @@
 // Seeds the local R2 bucket of `wrangler dev` with the model files from
 // .cache/models (fetched and sha256-checked by `pnpm models`), so the browser
-// OCR tests install model packs without network. Skipped with E2E_NETWORK=1:
-// those tests exercise the real pull-through from Hugging Face instead.
+// OCR tests install model packs without network. With E2E_NETWORK=1 it removes
+// what it seeded instead, so those tests exercise the real pull-through from
+// Hugging Face.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -12,9 +13,27 @@ const STATE = join(ROOT, '.wrangler/e2e-state');
 const MODELS = join(ROOT, '.cache/models');
 const MARK = join(STATE, 'seeded-models.json');
 
-if (process.env.E2E_NETWORK) process.exit(0);
-const manifest = JSON.parse(readFileSync(join(ROOT, 'packages/packs/src/packs.json'), 'utf8'));
+const wrangler = (args) =>
+  execFileSync(
+    'pnpm',
+    ['exec', 'wrangler', 'r2', 'object', ...args, '--local', '--persist-to', STATE],
+    {
+      cwd: ROOT,
+      stdio: 'ignore',
+    },
+  );
 const bucket = 'indra-lab-packs';
+
+if (process.env.E2E_NETWORK) {
+  if (existsSync(MARK)) {
+    for (const key of Object.keys(JSON.parse(readFileSync(MARK, 'utf8'))))
+      wrangler(['delete', `${bucket}/${key}`]);
+    rmSync(MARK);
+    console.log('seed-r2: removed the seeded models (E2E_NETWORK=1 pulls them from Hugging Face)');
+  }
+  process.exit(0);
+}
+const manifest = JSON.parse(readFileSync(join(ROOT, 'packages/packs/src/packs.json'), 'utf8'));
 // The packs the browser tests install (math is S9).
 const SEED = new Set(['indra-core@v3.1', 'indra-cjk@v3.1']);
 const seeded = existsSync(MARK) ? JSON.parse(readFileSync(MARK, 'utf8')) : {};
