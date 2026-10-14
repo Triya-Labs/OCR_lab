@@ -81,6 +81,33 @@ export function pairwiseSumF32(
   );
 }
 
+/** numpy's float64 `add.reduce`: the same pairwise summation as pairwiseSumF32, in float64. */
+export function pairwiseSumF64(a: ArrayLike<number>, off = 0, n = a.length - off): number {
+  if (n < 8) {
+    let res = 0;
+    for (let i = 0; i < n; i++) res += a[off + i]!;
+    return res;
+  }
+  if (n <= 128) {
+    const r = new Float64Array(8);
+    for (let j = 0; j < 8; j++) r[j] = a[off + j]!;
+    let i = 8;
+    const end = n - (n % 8);
+    for (; i < end; i += 8) for (let j = 0; j < 8; j++) r[j] = r[j]! + a[off + i + j]!;
+    let res = r[0]! + r[1]! + (r[2]! + r[3]!) + (r[4]! + r[5]! + (r[6]! + r[7]!));
+    for (; i < n; i++) res += a[off + i]!;
+    return res;
+  }
+  let n2 = Math.trunc(n / 2);
+  n2 -= n2 % 8;
+  return pairwiseSumF64(a, off, n2) + pairwiseSumF64(a, off + n2, n - n2);
+}
+
+/** numpy `np.mean(list_of_floats)`: the pairwise float64 sum divided by n. */
+export function meanF64(a: ArrayLike<number>): number {
+  return pairwiseSumF64(a) / a.length;
+}
+
 /** numpy `a.mean()` of a float32 array: the pairwise float32 sum divided by n in float32. */
 export function meanF32(a: ArrayLike<number>): number {
   return f32(pairwiseSumF32(a) / a.length);

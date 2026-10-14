@@ -1,8 +1,8 @@
-// End-to-end parity run from the command line (every non-math config by default):
+// End-to-end parity run from the command line (every golden config by default, math included):
 //   pnpm parity [--out .work/parity] [--configs auto,ocr] [--only scan-article,form]
 // writes the candidate tree, scores it with score.ts (the port of compare.py),
 // and exits non-zero when a page fails the gates. Then, for the reference scorer:
-//   tools/reference/.venv/bin/python -I tools/reference/compare.py .work/parity --configs auto,ocr,text,auto-furniture,auto-cjk,ocr-cjk,auto-nopass
+//   tools/reference/.venv/bin/python -I tools/reference/compare.py .work/parity --configs auto,ocr,text,auto-furniture,auto-cjk,ocr-cjk,auto-nopass,auto-math,ocr-math
 
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
