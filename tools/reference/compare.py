@@ -4,7 +4,7 @@ The candidate has the same layout as golden/ (`<fixture>/<config>/page-<i>.json`
 with at least a "final" object, plus `document.json`). The TypeScript port writes
 that layout in S4/S5, and the lab bench uses this script too.
 
-    .venv/bin/python -I compare.py CANDIDATE_DIR [--golden golden] [--json report.json]
+    .venv/bin/python -I compare.py CANDIDATE_DIR [--golden golden] [--configs ocr,ocr-cjk] [--json report.json]
     .venv/bin/python -I compare.py golden --self-test        # golden vs itself, then vs a degraded copy
 
 Gates per page (docs/indra-pwa/01-architecture.md §10):
@@ -172,8 +172,12 @@ def main() -> None:
     ap.add_argument("--golden", type=Path, default=HERE / "golden")
     ap.add_argument("--json", type=Path, help="write the per-page report here")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--configs", help="comma-separated configs to score, e.g. ocr,ocr-cjk (default: all)")
     a = ap.parse_args()
     golden = load_tree(a.golden)
+    if a.configs:
+        keep = set(a.configs.split(","))
+        golden = {k: v for k, v in golden.items() if k.split("/")[1] in keep}
     if a.self_test:
         rows, ok = compare(golden, golden)
         assert ok and all(r["pass"] for r in rows), "golden must pass against itself"
