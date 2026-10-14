@@ -1,0 +1,13 @@
+{
+  "name": "@ocr-lab/engine-api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The lab-wide OCR engine contract (architecture §4) and the page-worker pool: sizing, scheduling, streaming, cancellation, recycling. DOM-free.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

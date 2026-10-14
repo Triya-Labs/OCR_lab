@@ -149,3 +149,40 @@ were read from their text layer.
   0.40 s), plus the ~30 ms text-layer check that rejected their layer.
 - Overall 28.2 s for 28 pages, 3.8x the native Python time (7.4 s).
 
+
+## S6: the page-worker pool in the browser
+
+`BENCH=1 pnpm exec playwright test e2e/bench.spec.ts` (after `pnpm build`)
+runs the 30-page pool test document (`e2e/long-doc.ts`: 24 text-layer pages and
+6 scanned/hybrid ones, a slow scan first) in auto mode, in the sandbox's
+Chromium (Playwright 1.56.1), under five pool shapes set with
+`?workers=N&threads=M`. Wall time is the median of two warm runs; the cold run
+also creates the workers and loads the sessions. Raw data: `s6-browser.json`.
+Same 4-vCPU VM as above.
+
+| workers × ORT threads | wall (warm) | pages/s | text-layer page (median) | OCR page (median) | cold run |
+|---|--:|--:|--:|--:|--:|
+| 1 × 1 | 17.2 s | 1.7 | 279 ms | 2.30 s | 16.9 s |
+| 1 × 2 | 13.4 s | 2.2 | 227 ms | 1.75 s | 14.7 s |
+| 2 × 1 | 9.9 s | 3.0 | 306 ms | 2.34 s | 9.5 s |
+| **2 × 2 (architecture §5 default here)** | **8.7 s** | **3.4** | 258 ms | 2.08 s | 10.2 s |
+| 4 × 1 | 5.0 s | 6.0 | 345 ms | 2.71 s | 8.6 s |
+
+### Reading
+
+- **The browser matches Node.** One worker with one thread takes 17.2 s against
+  16.0 s for the same pages in Node (`auto-node-wasm1.json`): page workers,
+  Comlink and the packs add about 7%.
+- **Pages in parallel beat threads per page**, as the S0 research found: 4
+  single-threaded workers finish in 5.0 s, 1.75x the default 2 × 2 shape (and
+  as fast as single-threaded native Python, 5.0 s for these 30 pages), while a
+  second ORT thread speeds one page up by only ~25%. Per-page latency grows
+  with contention (OCR page 2.7 s at 4 × 1).
+- **Memory decides the shape.** A page worker holds ~120 MB of WASM memory
+  after its first page and up to ~280 MB after a 30-page document: it grows to
+  what its largest page needed (e2e/pool.spec.ts measures it; recycling after 40
+  pages bounds it). The §5 memory guard assumes
+  120 MB per worker, so 4 workers can mean over 1 GB. Raising the default to
+  `workers = clamp(hc, 1, 4)` with one thread each is the throughput win; it
+  needs the guard updated to the measured size first (S9, or S7 with the UI's
+  pool settings).

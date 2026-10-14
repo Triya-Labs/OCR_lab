@@ -22,8 +22,13 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   (auto | ocr | text) on a structural PDF interface (`packages/pdfium` fits it).
   `parity/` is the Node harness: end-to-end runs, the TS port of `compare.py`,
   the benchmark.
+- `packages/engine-api`: the engine contract (architecture §4) and the
+  page-worker pool (`PagePool`: queue, streaming, cancel, recycling; `poolPlan`
+  sizing). DOM-free, tested with fake workers.
 - `packages/golden`: test-only access to fixtures and golden data.
-- `apps/web/src/workers/engine.worker.ts`: PDFium + ORT in a worker (Comlink).
+- `apps/web/src/workers`: `page.worker.ts` (Indra OCR per page through
+  `runtime/indra-engine.ts`) and `viewer.worker.ts` (render, model checks);
+  `runtime/ocr.ts` is the tab's pool (`?workers=N&threads=M` overrides it).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
@@ -46,6 +51,9 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   `.work/parity` and scored against the golden pages; `--only a,b`,
   `--configs auto,ocr`), `pnpm bench [--config auto]` (per-stage timing, Node +
   onnxruntime-web WASM, 1 thread → `lab/bench/`)
+- e2e: `e2e/seed-r2.mjs` seeds local R2 from `.cache/models` before
+  `wrangler dev`, so OCR tests need no network; `BENCH=1 pnpm exec playwright
+  test e2e/bench.spec.ts` is the browser benchmark (after `pnpm build`)
 - `pnpm format` before committing (CI runs `format:check`)
 - Reference oracle (Python): see `tools/reference/README.md` (`make_golden.py`,
   `--check`, `coverage.py --assert`, `compare.py`)

@@ -142,6 +142,8 @@ export interface ConverterOptions {
   pdfOrder?: boolean;
   /** OCR detected lines that hold no text-layer characters. */
   imageOcr?: boolean;
+  /** Largest render in pixels (default MAX_PAGE_PIXELS); the browser lowers it on small devices. */
+  maxPagePixels?: number;
 }
 
 const now = () => performance.now();
@@ -152,6 +154,7 @@ export class Converter {
   readonly mode: Mode;
   readonly pdfOrder: boolean;
   readonly imageOcr: boolean;
+  readonly maxPagePixels: number;
 
   constructor(
     readonly ocr: OrtOCR,
@@ -164,12 +167,13 @@ export class Converter {
     }
     this.pdfOrder = opts.pdfOrder ?? true;
     this.imageOcr = opts.imageOcr ?? true;
+    this.maxPagePixels = opts.maxPagePixels ?? MAX_PAGE_PIXELS;
   }
 
-  /** Pixels per point: the set dpi, lowered for pages past MAX_PAGE_PIXELS. */
+  /** Pixels per point: the set dpi, lowered for pages past maxPagePixels. */
   pageScale(page: PageLike): number {
     const [w, h] = page.size();
-    return Math.min(this.dpi / 72.0, (MAX_PAGE_PIXELS / Math.max(w * h, 1.0)) ** 0.5);
+    return Math.min(this.dpi / 72.0, (this.maxPagePixels / Math.max(w * h, 1.0)) ** 0.5);
   }
 
   async pdfPage(doc: DocLike, index: number): Promise<Page> {
@@ -179,6 +183,7 @@ export class Converter {
       let note = 'mode=ocr';
       let turn = true;
       if (this.mode !== 'ocr') {
+        this.stage('text');
         const t0 = now();
         const s = CHECK_DPI / 72.0;
         const tl = readTextLayer(page, page.renderGray(s), s);
@@ -194,6 +199,7 @@ export class Converter {
         const st = tl.stats;
         turn = !(tl.reason === BROKEN_FONT_MAP && st.rotated! < 0.5 * st.chars!);
       }
+      this.stage('render');
       const t0 = now();
       const gray = page.renderGray(this.pageScale(page));
       t.render_ms = now() - t0;
@@ -210,9 +216,11 @@ export class Converter {
 
   private async textPage(page: PageLike, tl: TextLayer, t: Record<string, number>): Promise<Page> {
     const k = this.pageScale(page);
+    this.stage('render');
     let t0 = now();
     const gray = page.renderGray(k);
     t.render_ms = now() - t0;
+    this.stage('det');
     t0 = now();
     const boxes = await this.ocr.detect(gray);
     t.det_ms = now() - t0;
@@ -226,6 +234,7 @@ export class Converter {
     });
     let source = 'text';
     if (empty.length && this.imageOcr && readable(this.ocr, tl.lines)) {
+      this.stage('rec');
       t0 = now();
       const r = await this.ocr.recognize(
         gray,
@@ -245,6 +254,7 @@ export class Converter {
       t.math_ms = now() - t0;
     }
     const keep = rec.flatMap((r, i) => (r ? [i] : []));
+    this.stage('order');
     const out = await this.ocr.assemble(
       [gray.width, gray.height],
       keep.map((i) => boxes[i]!),
@@ -255,6 +265,11 @@ export class Converter {
     out.source = source;
     if (lost) out.note += `; ${lost} chars outside detected lines`;
     return out;
+  }
+
+  /** Report a stage to the OrtOCR's onStage hook (which may throw to cancel). */
+  private stage(name: string): void {
+    this.ocr.onStage?.(name);
   }
 
   /**

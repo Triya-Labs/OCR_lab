@@ -105,6 +105,38 @@ export class Pdfium {
     }
     return new PdfDocument(this, doc, ptr);
   }
+
+  /**
+   * A new PDF made of pages of open documents, in the given order
+   * (FPDF_ImportPages, then FPDF_SaveAsCopy into memory).
+   */
+  merge(pages: { doc: PdfDocument; index: number }[]): Uint8Array {
+    const m = this.m;
+    const dest = m.FPDF_CreateNewDocument();
+    if (!dest) throw new PdfiumError('unknown', 'cannot create a document');
+    try {
+      pages.forEach(({ doc, index }, at) => {
+        if (!m.FPDF_ImportPages(dest, doc.handle, String(index + 1), at))
+          throw new PdfiumError('page', `cannot import page ${index}`);
+      });
+      const writer = m.PDFiumExt_OpenFileWriter();
+      try {
+        if (!m.PDFiumExt_SaveAsCopy(dest, writer)) throw new PdfiumError('unknown', 'cannot save');
+        const n = m.PDFiumExt_GetFileWriterSize(writer);
+        const ptr = this.malloc(Math.max(1, n));
+        try {
+          m.PDFiumExt_GetFileWriterData(writer, ptr, n);
+          return this.heap().HEAPU8.slice(ptr, ptr + n);
+        } finally {
+          this.free(ptr);
+        }
+      } finally {
+        m.PDFiumExt_CloseFileWriter(writer);
+      }
+    } finally {
+      m.FPDF_CloseDocument(dest);
+    }
+  }
 }
 
 export class PdfDocument {

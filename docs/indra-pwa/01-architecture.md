@@ -181,6 +181,10 @@ Rules carried over from Python, where they matter for memory and stability:
   SharedArrayBuffer needed).
 - Memory guard: about 120 MB per worker (ORT wasm + PDFium + models + page
   buffers). Cap `workers` so that `workers × 120 MB < deviceMemory × 25%`.
+- Measured in S6 (`lab/bench/README.md`): a worker holds ~120 MB after its
+  first page and up to ~280 MB after 30 pages; on 4 cores, 4 workers × 1 thread
+  process a document 1.75x faster than 2 × 2. The default above is kept until
+  the guard uses the measured size.
 
 ## 6. Packs: delivery, caching, offline
 

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { PACKS, packBytes } from '@ocr-lab/packs';
 import type { PacksState } from '../hooks/usePacks';
 import type { EngineState } from '../hooks/useEngine';
-import { getEngine } from '../runtime/engine';
-import type { ModelCheck } from '../runtime/engine-api';
+import { getViewer } from '../runtime/viewer';
+import type { ModelCheck } from '../runtime/viewer-api';
 import { formatBytes } from '../format';
 
 export function OfflinePanel({
@@ -30,7 +30,7 @@ export function OfflinePanel({
       const files = PACKS.filter((p) => p.origin === 'r2' && packs.status[p.id]?.complete)
         .flatMap((p) => p.files.map((f) => f.name))
         .filter((n) => n.endsWith('.onnx'));
-      setChecks(await getEngine().checkModels(files));
+      setChecks(await getViewer().checkModels(files));
     } finally {
       setChecking(false);
     }

@@ -5,6 +5,9 @@ import { usePacks } from './hooks/usePacks';
 import { useLaunchFiles } from './hooks/useLaunchFiles';
 import { useEngine } from './hooks/useEngine';
 import { useDocument } from './hooks/useDocument';
+import { useOcr } from './hooks/useOcr';
+import { devicePlan } from './runtime/ocr';
+import { DEFAULT_OPTIONS as ENGINE_DEFAULTS } from '@ocr-lab/engine-api';
 import { TopBar, type EngineOptions, DEFAULT_OPTIONS } from './ui/TopBar';
 import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
@@ -47,6 +50,27 @@ export function App() {
   const requiredInstalled = REQUIRED.every((p) => complete(p.id));
   const engine = useEngine(runtimeInstalled);
   const doc = useDocument(file, engine.status === 'ready');
+  const ocr = useOcr();
+  const { reset: resetOcr } = ocr;
+  useEffect(() => resetOcr(), [file, resetOcr]);
+  const coreInstalled = complete('indra-core@v3.1');
+  const runBlocked =
+    doc.status !== 'open'
+      ? 'Open a PDF first'
+      : !coreInstalled
+        ? 'Download the core models first (Make available offline)'
+        : null;
+  const onRun = () => {
+    if (doc.status !== 'open' || !file) return;
+    void ocr.run(file, doc.password, doc.pageCount, {
+      ...ENGINE_DEFAULTS,
+      mode: options.mode,
+      dpi: options.dpi,
+      furniture: options.furniture,
+      cjk: options.cjk && complete('indra-cjk@v3.1'),
+      maxPagePixels: devicePlan().maxPagePixels,
+    });
+  };
   const shellReady = typeof navigator !== 'undefined' && !!navigator.serviceWorker?.controller;
   const missingBytes = REQUIRED.filter((p) => !complete(p.id)).reduce(
     (s, p) => s + packBytes(p),
@@ -65,6 +89,10 @@ export function App() {
         cjkInstalled={complete('indra-cjk@v3.1')}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
+        runBlocked={runBlocked}
+        running={ocr.state.status === 'running'}
+        onRun={onRun}
+        onCancel={ocr.cancel}
       />
       {needRefresh && (
         <div className="banner" role="status">
@@ -87,7 +115,7 @@ export function App() {
           onPage={setPage}
         />
         <DocumentPane file={file} onFile={onFile} doc={doc} engine={engine} page={page} />
-        <ResultsPane />
+        <ResultsPane ocr={ocr.state} />
       </main>
       <StatusBar
         shellReady={shellReady}

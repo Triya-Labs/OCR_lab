@@ -1,40 +1,29 @@
-// Engine worker: PDFium and ONNX Runtime from the verified runtime packs (served
-// from the packs cache by the service worker, so it works offline). S3 scope:
-// open and render PDFs, and prove every installed model loads and runs. The OCR
-// pipeline itself (packages/indra-ts) plugs in here from S4 on.
+// Viewer worker: PDFium and ONNX Runtime from the verified runtime packs (served
+// from the packs cache by the service worker, so it works offline). It opens and
+// renders PDFs for display (pages and thumbnails stay responsive while OCR runs)
+// and proves every installed model loads and runs. OCR itself runs in the
+// page-worker pool (page.worker.ts, runtime/ocr.ts).
 
 import * as Comlink from 'comlink';
-import { PACKS, packFileUrl } from '@ocr-lab/packs';
 import { Pdfium, PdfiumError, type PdfDocument } from '@ocr-lab/pdfium';
 import { configureOrt, ort, ortThreads, Session } from '@ocr-lab/ort';
 import type {
-  EngineApi,
+  ViewerApi,
   EngineInfo,
   ModelCheck,
   OpenResult,
   RenderedPage,
-} from '../runtime/engine-api';
+} from '../runtime/viewer-api';
+import {
+  fetchBytes as bytes,
+  modelUrl,
+  RUNTIME_ORT,
+  RUNTIME_PDFIUM,
+  runtimeUrl,
+} from '../runtime/pack-files';
 
 let pdfium: Pdfium | null = null;
 let doc: PdfDocument | null = null;
-
-function runtimeUrl(packId: string): string {
-  const pack = PACKS.find((p) => p.id === packId);
-  if (!pack) throw new Error(`unknown pack ${packId}`);
-  return packFileUrl(pack, pack.files[0]!);
-}
-
-function modelUrl(name: string): string {
-  for (const p of PACKS)
-    for (const f of p.files) if (f.name === name && p.origin === 'r2') return packFileUrl(p, f);
-  throw new Error(`unknown model ${name}`);
-}
-
-async function bytes(url: string): Promise<Uint8Array> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
 
 /** A small input per model, shaped as indra-ocr feeds it, to prove the session runs. */
 function probeFeeds(model: string): Record<string, ort.Tensor> {
@@ -61,13 +50,13 @@ function probeFeeds(model: string): Record<string, ort.Tensor> {
   }
 }
 
-const api: EngineApi = {
+const api: ViewerApi = {
   async init(): Promise<EngineInfo> {
     let t = performance.now();
-    pdfium ??= await Pdfium.load(await bytes(runtimeUrl('runtime-pdfium@2.15.1')));
+    pdfium ??= await Pdfium.load(await bytes(runtimeUrl(RUNTIME_PDFIUM)));
     const pdfiumMs = performance.now() - t;
     t = performance.now();
-    configureOrt({ wasmBinary: await bytes(runtimeUrl('runtime-ort@1.30.0')), numThreads: 1 });
+    configureOrt({ wasmBinary: await bytes(runtimeUrl(RUNTIME_ORT)), numThreads: 1 });
     return {
       pdfiumMs,
       ortMs: performance.now() - t,

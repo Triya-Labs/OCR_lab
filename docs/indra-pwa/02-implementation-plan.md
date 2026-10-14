@@ -225,7 +225,7 @@ Unicode 16 tables differ from Python's 15.1, hence the generated tables.
 
 ---
 
-## S6: Worker runtime (pool, scheduling, streaming)
+## S6: Worker runtime (pool, scheduling, streaming) ✅ (done)
 
 **Deliverables**
 - `page.worker.ts` (implements the engine contract for Indra), `viewer.worker.ts`.
@@ -238,8 +238,44 @@ Unicode 16 tables differ from Python's 15.1, hence the generated tables.
 out of order but displayed in order. Cancel works mid-run. The heap stays bounded
 across 3 consecutive documents.
 
-**Session prompt**: the full, self-contained one is in
-[next-session-S6.md](next-session-S6.md). Short form:
+**Delivered**
+- `packages/engine-api` (DOM-free): the engine contract of architecture §4
+  (`EngineOptions`, `PageResult` with `lineIdx`, stage progress, error pages,
+  `DocumentResult`), the §5 sizing policy (`poolPlan`) and `PagePool`: a page
+  queue shared by N workers, results streamed out of order with the in-order
+  frontier, cooperative cancellation (a SharedArrayBuffer flag read at every
+  stage) with a grace period before a worker is terminated, recycling after N
+  pages across documents, error isolation (a crashed worker gives an error page
+  and is replaced).
+- `apps/web`: `IndraEngine` (Indra behind the contract, environment-agnostic,
+  also tested in Node), `page.worker.ts` (PDFium, ONNX Runtime and the models
+  from the packs; WASM memory accounting), the tab's pool (`runtime/ocr.ts`),
+  the former engine worker as `viewer.worker.ts`, Run/Cancel, and results
+  streamed into the results pane in document order (Preview, Markdown,
+  Timings). `?workers=N&threads=M` overrides the pool shape for the lab.
+- `indra-ts`: stage hook (progress and cancellation), `Converter`
+  `maxPagePixels`, block-to-line indices. `packages/pdfium`: `merge`.
+- e2e: local R2 is seeded from `.cache/models`, so the browser OCR tests run
+  without network (CI included); the 30-page document is built at test time
+  from fixture pages.
+
+**Verified** (Playwright, Chromium)
+- 30 pages: results arrive out of order, are shown in order, and **all 30
+  equal the golden markdown**; cancel stops mid-run and the next run completes;
+  the page workers' WASM memory stays flat over 3 consecutive documents.
+- Browser parity: auto (text layer, hybrid, scans), ocr (deskew, quarter
+  turns, tables) and the CJK pack produce the golden markdown.
+- Benchmark (`lab/bench/README.md`): 2 × 2 (the §5 default on 4 cores) runs
+  the 30 pages in 8.7 s; 4 × 1 in 5.0 s, as fast as single-threaded native
+  Python; one worker matches Node within 7%.
+
+**Found**: page-parallel workers beat ORT threads (1.75x on 4 cores), but a
+worker holds up to ~280 MB of WASM memory after 30 pages, not the 120 MB the §5
+guard assumes; the default shape stays as specified until the guard is updated
+(S7 pool settings or S9). ONNX Runtime's thread workers load the page worker's
+own bundle (harmless; they are told apart for memory accounting).
+
+**Session prompt** (used): [next-session-S6.md](next-session-S6.md). Short form:
 > Read the docs. Do Stage S6: implement the page and viewer workers and the pool/scheduler in `apps/web/src/runtime` per architecture §5, with Comlink RPC, streaming per-page results, cancellation and recycling, plus the Playwright tests listed.
 
 ---
@@ -265,7 +301,8 @@ packs, going offline (DevTools) and reloading lets you process a fixture PDF
 end to end. Verified on Chrome desktop + Android Chrome + iOS Safari (manual
 checklist in `lab/bench/devices.md`).
 
-**Session prompt**
+**Session prompt**: the full, self-contained one is in
+[next-session-S7.md](next-session-S7.md). Short form:
 > Read the docs. Do Stage S7: build the UI described in architecture §8 on top of the S6 runtime, including the offline install flow and the About/Licenses page required by the model license. Add Playwright tests for the offline flow. Deploy to the preview environment if credentials exist.
 
 ---

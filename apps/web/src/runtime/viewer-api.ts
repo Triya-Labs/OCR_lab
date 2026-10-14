@@ -1,4 +1,4 @@
-// The engine worker's API (shared types; the worker implements it, the UI calls it via Comlink).
+// The viewer worker's API (shared types; the worker implements it, the UI calls it via Comlink).
 
 export interface OpenResult {
   ok: boolean;
@@ -35,7 +35,7 @@ export interface EngineInfo {
   crossOriginIsolated: boolean;
 }
 
-export interface EngineApi {
+export interface ViewerApi {
   init(): Promise<EngineInfo>;
   open(bytes: Uint8Array, password?: string): Promise<OpenResult>;
   render(index: number, scale: number): Promise<RenderedPage>;

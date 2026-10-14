@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureBytes } from '@ocr-lab/golden';
+import { fixtureBytes, sha256 } from '@ocr-lab/golden';
 import { PdfiumError } from '../src';
 import { loadPdfium } from './load';
 
@@ -62,5 +62,35 @@ describe('memory', () => {
     const before = pdfium.heap().HEAPU8.length;
     for (let i = 0; i < 25; i++) cycle();
     expect(pdfium.heap().HEAPU8.length).toBe(before);
+  });
+});
+
+describe('merge', () => {
+  it('builds a PDF from pages of other documents; the pages render identically', async () => {
+    const pdfium = await loadPdfium();
+    const a = pdfium.open(fixtureBytes('multipage-mixed'));
+    const b = pdfium.open(fixtureBytes('digital-article'));
+    const bytes = pdfium.merge([
+      { doc: a, index: 2 },
+      { doc: b, index: 0 },
+      { doc: a, index: 0 },
+    ]);
+    const merged = pdfium.open(bytes);
+    try {
+      expect(merged.pageCount).toBe(3);
+      const render = (d: typeof a, i: number) => {
+        const p = d.page(i);
+        const g = p.renderGray(1);
+        p.close();
+        return sha256(g.data);
+      };
+      expect(render(merged, 0)).toBe(render(a, 2));
+      expect(render(merged, 1)).toBe(render(b, 0));
+      expect(render(merged, 2)).toBe(render(a, 0));
+    } finally {
+      merged.close();
+      a.close();
+      b.close();
+    }
   });
 });
