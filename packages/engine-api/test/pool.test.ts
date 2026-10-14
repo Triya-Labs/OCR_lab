@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_OPTIONS,
+  documentMarkdown,
+  PagePool,
+  poolPlan,
+  type PageProgress,
+  type PageResult,
+  type PageWorker,
+} from '../src';
+
+const page = (index: number, markdown = `p${index}`): PageResult => ({
+  index,
+  size: { widthPt: 612, heightPt: 792, renderScale: 200 / 72 },
+  source: 'ocr',
+  note: '',
+  rotation: 0,
+  skew: 0,
+  lines: [],
+  blocks: [],
+  markdown,
+  timings: { total_ms: 1 },
+});
+
+interface FakeOpts {
+  /** ms per page index */
+  delay?: (i: number) => number;
+  /** throw (crash) on these pages */
+  crash?: Set<number>;
+  /** ignore cancel (a hung stage) */
+  stubborn?: boolean;
+}
+
+/** A fake page worker: async pages with per-page delays, cooperative cancel, crashes. */
+function fakeFactory(o: FakeOpts = {}) {
+  const log = { created: 0, terminated: 0, opened: 0, processed: [] as number[] };
+  const factory = (): PageWorker => {
+    log.created++;
+    let cancelled = false;
+    let dead = false;
+    return {
+      async open() {
+        log.opened++;
+      },
+      process(i, onProgress) {
+        if (dead) return Promise.reject(new Error('worker is dead'));
+        cancelled = false;
+        return new Promise((resolve, reject) => {
+          onProgress({ index: i, stage: 'render' } satisfies PageProgress);
+          const ms = o.delay?.(i) ?? 1;
+          const tick = setInterval(() => {
+            if (cancelled && !o.stubborn) {
+              clearInterval(tick);
+              clearTimeout(done);
+              reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
+            }
+          }, 1);
+          const done = setTimeout(() => {
+            clearInterval(tick);
+            if (dead) return;
+            if (o.crash?.has(i)) return reject(new Error(`worker crashed on ${i}`));
+            log.processed.push(i);
+            resolve(page(i));
+          }, ms);
+        });
+      },
+      cancel() {
+        cancelled = true;
+      },
+      terminate() {
+        dead = true;
+        log.terminated++;
+      },
+    };
+  };
+  return { factory, log };
+}
+
+const doc = (pageCount: number) => ({
+  bytes: new Uint8Array(4),
+  options: DEFAULT_OPTIONS,
+  pageCount,
+});
+
+describe('PagePool', () => {
+  it('processes every page once; results arrive out of order, the frontier tracks order', async () => {
+    // page 0 is slow: later pages finish first
+    const { factory } = fakeFactory({ delay: (i) => (i === 0 ? 60 : 5) });
+    const pool = new PagePool(factory, { size: 3 });
+    const arrivals: number[] = [];
+    const frontiers: number[] = [];
+    const r = await pool.run(doc(10), {
+      onPage: (p, d) => {
+        arrivals.push(p.index);
+        frontiers.push(d.inOrder);
+      },
+    });
+    expect(r.done).toBe(10);
+    expect(r.inOrder).toBe(10);
+    expect(r.cancelled).toBe(false);
+    expect([...arrivals].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(arrivals[0]).not.toBe(0); // out of order...
+    expect(frontiers.slice(0, -1).every((f) => f === 0)).toBe(true); // ...but nothing shown before page 0
+    expect(documentMarkdown(r)).toBe('p0\n\np1\n\np2\n\np3\n\np4\n\np5\n\np6\n\np7\n\np8\n\np9');
+  });
+
+  it('a crashing worker gives an error page and is replaced; the document goes on', async () => {
+    const { factory, log } = fakeFactory({ crash: new Set([3]) });
+    const pool = new PagePool(factory, { size: 2 });
+    const r = await pool.run(doc(8));
+    expect(r.done).toBe(8);
+    expect(r.pages[3]!.source).toBe('error');
+    expect(r.pages[3]!.note).toBe('Error: worker crashed on 3');
+    expect(r.pages.filter((p) => p!.source !== 'error')).toHaveLength(7);
+    expect(log.terminated).toBe(1);
+    expect(log.created).toBe(3);
+  });
+
+  it('recycles workers after N pages, across documents', async () => {
+    const { factory, log } = fakeFactory();
+    const pool = new PagePool(factory, { size: 1, recycleAfter: 4 });
+    await pool.run(doc(6));
+    await pool.run(doc(6));
+    // 12 pages, one worker, a new one every 4 pages: 3 workers, 2 retired
+    expect(log.created).toBe(3);
+    expect(log.terminated).toBe(2);
+    expect(log.processed).toHaveLength(12);
+    // each worker opens each document it works on once
+    expect(log.opened).toBe(4);
+  });
+
+  it('cancel stops dispatching; running pages stop cooperatively', async () => {
+    const { factory, log } = fakeFactory({ delay: () => 30 });
+    const pool = new PagePool(factory, { size: 2, cancelGraceMs: 500 });
+    const ac = new AbortController();
+    const run = pool.run(doc(20), {
+      signal: ac.signal,
+      onPage: (_, d) => d.done === 3 && ac.abort(),
+    });
+    const r = await run;
+    expect(r.cancelled).toBe(true);
+    expect(r.done).toBeLessThan(20);
+    expect(r.done).toBeGreaterThanOrEqual(3);
+    expect(log.terminated).toBe(0); // they stopped by themselves
+    // the pool is usable again with the same workers
+    const again = await pool.run(doc(4));
+    expect(again.done).toBe(4);
+    expect(log.created).toBe(2);
+  });
+
+  it('a page that ignores cancel has its worker terminated after the grace period', async () => {
+    const { factory, log } = fakeFactory({ delay: () => 10_000, stubborn: true });
+    const pool = new PagePool(factory, { size: 2, cancelGraceMs: 50 });
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 20);
+    const t0 = Date.now();
+    const r = await pool.run(doc(5), { signal: ac.signal });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(r.cancelled).toBe(true);
+    expect(r.done).toBe(0);
+    expect(log.terminated).toBe(2);
+    pool.dispose();
+  });
+
+  it('runs only the requested pages, with the frontier in their order', async () => {
+    const { factory } = fakeFactory();
+    const pool = new PagePool(factory, { size: 2 });
+    const r = await pool.run({ ...doc(10), pages: [2, 3, 4] });
+    expect(r.done).toBe(3);
+    expect(r.inOrder).toBe(3);
+    expect(r.pages.map((p) => p?.index ?? null)).toEqual([
+      null,
+      null,
+      2,
+      3,
+      4,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+});
+
+describe('poolPlan', () => {
+  it('follows architecture §5', () => {
+    expect(poolPlan({ hardwareConcurrency: 8, crossOriginIsolated: true })).toEqual({
+      workers: 4,
+      threadsPerWorker: 2,
+      maxPagePixels: 40e6,
+    });
+    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: true }).workers).toBe(2);
+    expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: false })).toEqual({
+      workers: 3,
+      threadsPerWorker: 1,
+      maxPagePixels: 40e6,
+    });
+    // memory guard: 4 GB -> 1024 MB budget -> 8 workers of 120 MB, capped at 4; 2 GB -> 4
+    expect(
+      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 2 }),
+    ).toEqual({ workers: 4, threadsPerWorker: 2, maxPagePixels: 20e6 });
+    expect(
+      poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 0.5 }).workers,
+    ).toBe(1);
+    expect(poolPlan({ hardwareConcurrency: 1, crossOriginIsolated: true }).threadsPerWorker).toBe(
+      1,
+    );
+  });
+});
