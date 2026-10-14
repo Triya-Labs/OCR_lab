@@ -8,7 +8,7 @@
 import { wasmMemoryBytes } from './wasm-memory'; // first: tracks the WASM memories below
 import * as Comlink from 'comlink';
 import type { EngineOptions, PageProgress, PageResult } from '@ocr-lab/engine-api';
-import type { OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
+import type { MathMeta, OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
 import { configureOrt, ort, ortThreads, Session } from '@ocr-lab/ort';
 import { Pdfium } from '@ocr-lab/pdfium';
 import { IndraEngine } from '../runtime/indra-engine';
@@ -65,6 +65,9 @@ function session(name: string): Promise<OcrSession> {
   return s;
 }
 
+const mathMeta = async () =>
+  JSON.parse(new TextDecoder().decode(await fetchBytes(modelUrl('math_meta.json')))) as MathMeta;
+
 const api: PageWorkerApi = {
   async init(cfg) {
     const t0 = performance.now();
@@ -86,7 +89,7 @@ const api: PageWorkerApi = {
     const key = JSON.stringify(options);
     if (!engine || key !== engineKey) {
       engine?.close();
-      engine = await IndraEngine.create({ pdfium, session, meta }, options);
+      engine = await IndraEngine.create({ pdfium, session, meta, mathMeta }, options);
       engineKey = key;
     }
     return engine.open(pdfium, bytes, password);

@@ -1,4 +1,4 @@
-// End to end, every non-math config (auto, ocr, text, furniture, CJK, a locked
+// End to end, every golden config (auto, ocr, text, furniture, CJK, math, a locked
 // PDF): each fixture converted by the TypeScript Converter on packages/pdfium
 // and onnxruntime-web (WASM), scored against the golden pages with score.ts (the
 // port of tools/reference/compare.py). Beyond the gates, line boxes, texts,

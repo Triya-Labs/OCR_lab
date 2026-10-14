@@ -504,6 +504,8 @@ export interface InTensor {
 export interface OutTensor {
   data: unknown;
   dims: readonly number[];
+  /** The element type (onnxruntime-web: 'float32', 'int64', 'bool', ...). */
+  type?: string;
 }
 
 /** One ONNX model session; outputs in the graph's order are `outputNames`. */

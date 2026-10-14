@@ -2,7 +2,7 @@
 // TypeScript Converter (document.ts) on packages/pdfium and onnxruntime-web
 // (WASM, single-threaded), and writes documents and pages in the golden format
 // (tools/reference/README.md), so tools/reference/compare.py or score.ts can
-// score them. Every golden config except the math ones (S9) is covered.
+// score them. Every golden config is covered (the math ones since S9).
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,10 +13,13 @@ import { Pdfium } from '@ocr-lab/pdfium';
 import {
   Converter,
   InputError,
+  MATH_FILES,
+  MathReader,
   OrtOCR,
   pageText,
   Vocab,
   type InTensor,
+  type MathMeta,
   type Mode,
   type OcrMeta,
   type OcrSession,
@@ -28,13 +31,13 @@ const fromPdfium = createRequire(require.resolve('@ocr-lab/pdfium'));
 const fromOrt = createRequire(require.resolve('@ocr-lab/ort'));
 
 export interface Config {
-  models: 'core' | 'cjk';
+  models: 'core' | 'cjk' | 'math';
   mode: Mode;
   furniture?: boolean;
   no_password?: boolean;
 }
 
-/** The configs this harness runs: tools/reference/make_golden.py CONFIGS without math (S9). */
+/** The configs this harness runs: tools/reference/make_golden.py CONFIGS. */
 export const CONFIGS: Record<string, Config> = {
   auto: { models: 'core', mode: 'auto' },
   ocr: { models: 'core', mode: 'ocr' },
@@ -43,6 +46,8 @@ export const CONFIGS: Record<string, Config> = {
   'auto-cjk': { models: 'cjk', mode: 'auto' },
   'ocr-cjk': { models: 'cjk', mode: 'ocr' },
   'auto-nopass': { models: 'core', mode: 'auto', no_password: true },
+  'auto-math': { models: 'math', mode: 'auto' },
+  'ocr-math': { models: 'math', mode: 'ocr' },
 };
 
 let pdfium: Promise<Pdfium> | undefined;
@@ -76,7 +81,7 @@ function session(name: string): Promise<Session> {
 let ortWasm: Uint8Array | undefined;
 
 /** An OrtOCR for a model set, like indra_ocr.load(threads=1). */
-export async function loadOcr(models: 'core' | 'cjk', furniture = false): Promise<OrtOCR> {
+export async function loadOcr(models: Config['models'], furniture = false): Promise<OrtOCR> {
   ortWasm ??= readFileSync(fromOrt.resolve('onnxruntime-web/ort-wasm-simd-threaded.wasm'));
   configureOrt({ wasmBinary: ortWasm, numThreads: 1 });
   const meta = JSON.parse(new TextDecoder().decode(modelBytes('meta.json'))) as OcrMeta;
@@ -93,8 +98,15 @@ export async function loadOcr(models: 'core' | 'cjk', furniture = false): Promis
       vocab: Vocab.fromJson(meta.vocab),
       vocabCjk: cjk && meta.vocab_cjk ? Vocab.fromJson(meta.vocab_cjk) : null,
     },
-    { furniture },
+    { furniture, math: models === 'math' ? await loadMath() : null },
   );
+}
+
+/** The math reader (the math pack: mathcls, math_enc, math_dec_init, math_dec_step, math_meta.json). */
+export async function loadMath(): Promise<MathReader> {
+  const [cls, enc, init, step] = await Promise.all(MATH_FILES.map((n) => session(n).then(adapt)));
+  const meta = JSON.parse(new TextDecoder().decode(modelBytes('math_meta.json'))) as MathMeta;
+  return new MathReader({ cls: cls!, enc: enc!, init: init!, step: step! }, meta);
 }
 
 /** A page as `indra-ocr --format json` writes it (minus file and timing values), like make_golden.final_page. */

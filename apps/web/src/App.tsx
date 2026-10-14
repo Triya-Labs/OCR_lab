@@ -113,7 +113,7 @@ export function App() {
       {
         ...ENGINE_DEFAULTS,
         ...engine,
-        math: false,
+        math: options.math && complete('indra-math@v3.1'),
         cjk: options.cjk && complete('indra-cjk@v3.1'),
         maxPagePixels: devicePlan().maxPagePixels,
       },
@@ -136,6 +136,7 @@ export function App() {
         options={options}
         onOptions={setOptions}
         cjkInstalled={complete('indra-cjk@v3.1')}
+        mathInstalled={complete('indra-math@v3.1')}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
         pagesError={pagesError}
@@ -208,6 +209,7 @@ export function App() {
           engine={engine}
           onClose={() => setPanelOpen(false)}
           onShowRun={ocr.show}
+          ocr={ocr.state}
         />
       )}
     </div>

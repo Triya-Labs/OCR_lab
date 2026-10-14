@@ -61,16 +61,29 @@ export function pairwiseSumF32(
     return res;
   }
   if (n <= 128) {
-    const r = new Float32Array(8);
-    for (let j = 0; j < 8; j++) r[j] = a[off + j * stride]!;
+    // Eight float32 accumulators (locals, rounded on every add: no allocation).
+    let r0 = f32(a[off]!);
+    let r1 = f32(a[off + stride]!);
+    let r2 = f32(a[off + 2 * stride]!);
+    let r3 = f32(a[off + 3 * stride]!);
+    let r4 = f32(a[off + 4 * stride]!);
+    let r5 = f32(a[off + 5 * stride]!);
+    let r6 = f32(a[off + 6 * stride]!);
+    let r7 = f32(a[off + 7 * stride]!);
     let i = 8;
     const end = n - (n % 8);
     for (; i < end; i += 8) {
-      for (let j = 0; j < 8; j++) r[j] = r[j]! + a[off + (i + j) * stride]!;
+      const k = off + i * stride;
+      r0 = f32(r0 + a[k]!);
+      r1 = f32(r1 + a[k + stride]!);
+      r2 = f32(r2 + a[k + 2 * stride]!);
+      r3 = f32(r3 + a[k + 3 * stride]!);
+      r4 = f32(r4 + a[k + 4 * stride]!);
+      r5 = f32(r5 + a[k + 5 * stride]!);
+      r6 = f32(r6 + a[k + 6 * stride]!);
+      r7 = f32(r7 + a[k + 7 * stride]!);
     }
-    let res = f32(
-      f32(f32(r[0]! + r[1]!) + f32(r[2]! + r[3]!)) + f32(f32(r[4]! + r[5]!) + f32(r[6]! + r[7]!)),
-    );
+    let res = f32(f32(f32(r0 + r1) + f32(r2 + r3)) + f32(f32(r4 + r5) + f32(r6 + r7)));
     for (; i < n; i++) res = f32(res + a[off + i * stride]!);
     return res;
   }
@@ -79,6 +92,33 @@ export function pairwiseSumF32(
   return f32(
     pairwiseSumF32(a, off, n2, stride) + pairwiseSumF32(a, off + n2 * stride, n - n2, stride),
   );
+}
+
+/** numpy's float64 `add.reduce`: the same pairwise summation as pairwiseSumF32, in float64. */
+export function pairwiseSumF64(a: ArrayLike<number>, off = 0, n = a.length - off): number {
+  if (n < 8) {
+    let res = 0;
+    for (let i = 0; i < n; i++) res += a[off + i]!;
+    return res;
+  }
+  if (n <= 128) {
+    const r = new Float64Array(8);
+    for (let j = 0; j < 8; j++) r[j] = a[off + j]!;
+    let i = 8;
+    const end = n - (n % 8);
+    for (; i < end; i += 8) for (let j = 0; j < 8; j++) r[j] = r[j]! + a[off + i + j]!;
+    let res = r[0]! + r[1]! + (r[2]! + r[3]!) + (r[4]! + r[5]! + (r[6]! + r[7]!));
+    for (; i < n; i++) res += a[off + i]!;
+    return res;
+  }
+  let n2 = Math.trunc(n / 2);
+  n2 -= n2 % 8;
+  return pairwiseSumF64(a, off, n2) + pairwiseSumF64(a, off + n2, n - n2);
+}
+
+/** numpy `np.mean(list_of_floats)`: the pairwise float64 sum divided by n. */
+export function meanF64(a: ArrayLike<number>): number {
+  return pairwiseSumF64(a) / a.length;
 }
 
 /** numpy `a.mean()` of a float32 array: the pairwise float32 sum divided by n in float32. */

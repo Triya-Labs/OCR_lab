@@ -81,7 +81,11 @@ Status after S5: steps 1–7 are done (✅), each gated as listed; 8 is S9.
 7. ✅ `textlayer` + `document` → digital fixtures: same trust verdict, `source`,
    `note`, and markdown. Every golden `textlayer` and `assign_runs` step is
    exact, and every non-math config passes end to end with all scores 1.0.
-8. `math` → math fixtures (Stage 9).
+8. `math` → math fixtures (Stage 9). **Done**: the golden `math_flags` and
+   `math_read` steps (texts exact, confidences within 1e-5 of native ORT) and the
+   decoder step counts match; `auto-math` and `ocr-math` pass end to end with all
+   scores 1.0. The per-token probability is numpy's float32 softmax of the argmax
+   (`npExpF32`, pairwise sum); the means are float64 pairwise (`meanF64`).
 
 The golden fixtures come from `tools/reference/make_golden.py`, which wraps each
 stage and ONNX session and writes JSON + `.npy.gz` per stage per page. The format

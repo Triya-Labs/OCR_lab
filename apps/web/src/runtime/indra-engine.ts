@@ -13,9 +13,12 @@ import {
 } from '@ocr-lab/engine-api';
 import {
   Converter,
+  MATH_FILES,
+  MathReader,
   OrtOCR,
   Vocab,
   type DocLike,
+  type MathMeta,
   type OcrMeta,
   type OcrSession,
   type Page,
@@ -29,6 +32,8 @@ export interface IndraDeps {
   /** A session for a model file of the installed packs (det.onnx, rec.onnx, ...). */
   session(name: string): Promise<OcrSession>;
   meta: OcrMeta;
+  /** math_meta.json of the math pack (read when the math option is on). */
+  mathMeta?(): Promise<MathMeta>;
 }
 
 class AbortError extends Error {
@@ -46,9 +51,9 @@ export class IndraEngine {
     readonly conv: Converter,
   ) {}
 
-  /** Load the models the options need (core; plus script + rec_cjk with cjk). */
+  /** Load the models the options need (core; plus script + rec_cjk with cjk; the math pack with math). */
   static async create(deps: IndraDeps, options: EngineOptions): Promise<IndraEngine> {
-    if (options.math) throw new Error('math (LaTeX) arrives in stage S9');
+    const math = options.math ? await loadMath(deps) : null;
     const names = ['det.onnx', 'rec.onnx', 'order.onnx', 'orient.onnx'];
     if (options.cjk) names.push('script.onnx', 'rec_cjk.onnx');
     const s = await Promise.all(names.map((n) => deps.session(n)));
@@ -67,7 +72,7 @@ export class IndraEngine {
         vocab: Vocab.fromJson(meta.vocab),
         vocabCjk: options.cjk && meta.vocab_cjk ? Vocab.fromJson(meta.vocab_cjk) : null,
       },
-      { furniture: options.furniture },
+      { furniture: options.furniture, math },
     );
     const conv = new Converter(ocr, {
       mode: options.mode,
@@ -127,6 +132,13 @@ export class IndraEngine {
     this.doc?.close();
     this.doc = null;
   }
+}
+
+/** The math reader from the math pack's four models and math_meta.json. */
+async function loadMath(deps: IndraDeps): Promise<MathReader> {
+  if (!deps.mathMeta) throw new Error('the math option needs the math pack');
+  const [cls, enc, init, step] = await Promise.all(MATH_FILES.map((n) => deps.session(n)));
+  return new MathReader({ cls: cls!, enc: enc!, init: init!, step: step! }, await deps.mathMeta());
 }
 
 export function toPageResult(index: number, page: Page, size: PageResult['size']): PageResult {
