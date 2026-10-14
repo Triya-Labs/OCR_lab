@@ -25,6 +25,14 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
 - `packages/engine-api`: the engine contract (architecture §4) and the
   page-worker pool (`PagePool`: queue, streaming, cancel, recycling; `poolPlan`
   sizing). DOM-free, tested with fake workers.
+- `packages/formats`: the output formats (03-output-formats), pure functions of
+  the run's page results (`ExportDoc`). `datalab.ts`: markdown (+paginate),
+  HTML, JSON block tree and chunks in marker's shapes (checked against
+  `tools/fixtures/datalab-samples`); `office.ts` (lazy chunk): DOCX, XLSX, CSV,
+  ZIP as hand-written OOXML on fflate; `searchable.ts` + `glyphless.ts`: the
+  invisible text layer through PDFium, in a per-document glyph-less font (any
+  script). Tests read page results recorded on fixtures (`test/data`, rewrite
+  with `test/make-results.ts` and check against golden).
 - `packages/golden`: test-only access to fixtures and golden data.
 - `apps/web/src/workers`: `page.worker.ts` (Indra OCR per page through
   `runtime/indra-engine.ts`) and `viewer.worker.ts` (render, model checks);
@@ -37,7 +45,9 @@ Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
   everything is escaped except allowlisted table markup). `sw.ts` also answers
   the share target (`POST /share`); `history.ts` is the opt-in IndexedDB
   history (results only, never the PDF). The native outputs (markdown, text,
-  Indra JSONL) are in `packages/engine-api/src/outputs.ts`.
+  Indra JSONL) are in `packages/engine-api/src/outputs.ts`; `src/export.ts` is
+  the Export menu (every format as a local blob; the searchable PDF is made in
+  the viewer worker).
 - `edge/`: the Cloudflare Worker. `/packs/*` comes from R2 and is pulled through
   from the pinned Hugging Face commit on a miss. `wrangler.jsonc` is at the repo
   root (Workers Builds deploys from there).
