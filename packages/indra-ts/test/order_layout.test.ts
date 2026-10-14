@@ -167,6 +167,11 @@ async function checkFinal(c: PageCase, final: FinalPage, furniture: boolean): Pr
   expect(page.lines).toEqual(final.lines);
   expect(page.blocks).toEqual(final.blocks);
   expect(page.markdown).toEqual(final.markdown);
+  // blockLines (the engine contract's lineIdx): each block is its lines, in reading order
+  expect((page.blockLines ?? []).length).toBe(page.blocks.length);
+  page.blocks.forEach((b, k) =>
+    expect(page.blockLines![k]!.map((i) => page.lines[i]!.text).join('\n')).toBe(b.text),
+  );
   expect(final.note.endsWith(page.note) || final.note.includes(`; ${page.note}`)).toBe(true);
   expect(final.rotation).toBe(90 * (up?.k ?? 0));
   expect(final.skew).toBe(pyRoundTo(skew, 2));

@@ -10,6 +10,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@ocr-lab/engine-api": "workspace:*",
+    "@ocr-lab/indra-ts": "workspace:*",
     "@ocr-lab/ort": "workspace:*",
     "@ocr-lab/packs": "workspace:*",
     "@ocr-lab/pdfium": "workspace:*",
@@ -21,6 +23,7 @@
     "workbox-window": "7.4.1"
   },
   "devDependencies": {
+    "@ocr-lab/golden": "workspace:*",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",

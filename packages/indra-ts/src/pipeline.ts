@@ -13,7 +13,7 @@ import {
   type GrayF32,
   type GrayU8,
 } from './imgops';
-import { pageBlocks, pageMarkdown, TABLE, type Block } from './layout_post';
+import { pageBlocks, pageMarkdown, splitBlocks, TABLE, type Block } from './layout_post';
 import {
   argmax,
   BLOCK_CLASSES,
@@ -121,6 +121,8 @@ export interface Page {
   blocks: Block[];
   rotation: number;
   skew: number;
+  /** Per block, the indices of its lines in `lines` (reading order); not in indra-ocr's output. */
+  blockLines?: number[][];
 }
 
 export function pageText(page: Page): string {
@@ -309,9 +311,12 @@ export class Assembler {
     }));
     let md: string | null = null;
     let blocks: Block[] = [];
+    let blockLines: number[][] | undefined;
     if (res.layout) {
       const { cls, same, tab } = res.layout;
       blocks = pageBlocks(boxes, texts, ord, cls, same);
+      const pos = new Map(ord.map((i, k) => [i, k]));
+      blockLines = splitBlocks(ord, same, boxes.length).map((blk) => blk.map((i) => pos.get(i)!));
       // Inside tables, labels split cells at smaller gaps (CELL_GAP).
       const cells = new Map<number, [Box, string][]>(
         boxes.map((b, i) => [
@@ -323,7 +328,17 @@ export class Assembler {
     } else if (boxes.length < 2) {
       md = texts.join('\n');
     }
-    return { lines, timings: t, markdown: md, source: 'ocr', note, blocks, rotation: 0, skew: 0 };
+    return {
+      lines,
+      timings: t,
+      markdown: md,
+      source: 'ocr',
+      note,
+      blocks,
+      rotation: 0,
+      skew: 0,
+      ...(blockLines ? { blockLines } : {}),
+    };
   }
 }
 
@@ -553,6 +568,11 @@ export class OrtOCR {
    * includes the order_* stages (the reading order runs inside it).
    */
   readonly stageMs: Record<string, number> = {};
+  /**
+   * Called as a page enters each stage (orient, det, rec, order; the Converter
+   * adds text and render). It may throw to abandon the page (cancellation).
+   */
+  onStage: ((stage: string) => void) | null = null;
 
   constructor(
     readonly models: OcrModels,
@@ -766,16 +786,20 @@ export class OrtOCR {
   /** OCR of a page image. turn=false: the page is known to be upright (orient.onnx is not asked). */
   async ocr(page: GrayU8, turn = true): Promise<Page> {
     const t: Record<string, number> = {};
+    this.onStage?.('orient');
     let t0 = now();
     const { gray, k, skew } = await this.upright(page, turn);
     t.orient_ms = now() - t0;
+    this.onStage?.('det');
     t0 = now();
     const boxes = await this.detect(gray);
     t.det_ms = now() - t0;
+    this.onStage?.('rec');
     t0 = now();
     const rec = await this.recognize(gray, boxes);
     t.rec_ms = now() - t0;
     const wh: [number, number] = [gray.width, gray.height];
+    this.onStage?.('order');
     t0 = now();
     const out = await this.assemble(wh, boxes, rec, t);
     this.tick('assemble', t0);
