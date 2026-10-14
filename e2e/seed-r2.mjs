@@ -34,8 +34,8 @@ if (process.env.E2E_NETWORK) {
   process.exit(0);
 }
 const manifest = JSON.parse(readFileSync(join(ROOT, 'packages/packs/src/packs.json'), 'utf8'));
-// The packs the browser tests install (math is S9).
-const SEED = new Set(['indra-core@v3.1', 'indra-cjk@v3.1']);
+// The packs the browser tests install.
+const SEED = new Set(['indra-core@v3.1', 'indra-cjk@v3.1', 'indra-math@v3.1']);
 const seeded = existsSync(MARK) ? JSON.parse(readFileSync(MARK, 'utf8')) : {};
 let n = 0;
 for (const pack of manifest.packs) {

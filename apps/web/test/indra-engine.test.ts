@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OPTIONS, type PageProgress } from '@ocr-lab/engine-api';
 import { fixtureBytes, fixtures, goldenPages, modelBytes } from '@ocr-lab/golden';
-import type { OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
+import type { MathMeta, OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
 import { configureOrt, ort, Session } from '@ocr-lab/ort';
 import { Pdfium } from '@ocr-lab/pdfium';
 import { IndraEngine } from '../src/runtime/indra-engine';
@@ -40,7 +40,9 @@ async function load() {
     };
   };
   const meta = JSON.parse(new TextDecoder().decode(modelBytes('meta.json'))) as OcrMeta;
-  return { pdfium, session, meta };
+  const mathMeta = async () =>
+    JSON.parse(new TextDecoder().decode(modelBytes('math_meta.json'))) as MathMeta;
+  return { pdfium, session, meta, mathMeta };
 }
 
 const CASES: [string, 'auto' | 'ocr'][] = [
@@ -87,6 +89,28 @@ describe('IndraEngine', () => {
         expect(stages[0]).toBe(mode === 'ocr' ? 'render' : 'text');
         expect(stages).toContain('order');
       }
+      engine.close();
+    },
+    120_000,
+  );
+
+  it.each([
+    ['auto', 'auto-math'],
+    ['ocr', 'ocr-math'],
+  ] as const)(
+    'math (%s): LaTeX lines as the Python reference reads them',
+    async (mode, config) => {
+      const d = await deps();
+      const engine = await IndraEngine.create(d, { ...DEFAULT_OPTIONS, mode, math: true });
+      engine.open(d.pdfium, fixtureBytes('math'), null);
+      const r = await engine.process(0, () => {});
+      const g = goldenPages('math', config)[0]!.final as {
+        markdown: string;
+        lines: { text: string }[];
+      };
+      expect(r.markdown).toBe(g.markdown);
+      expect(r.lines.map((l) => l.text)).toEqual(g.lines.map((l) => l.text));
+      expect(r.markdown).toContain('$\\boldsymbol { \\leq c \\leq 1 }$');
       engine.close();
     },
     120_000,

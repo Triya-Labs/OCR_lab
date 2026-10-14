@@ -30,6 +30,7 @@ interface Props {
   options: UiOptions;
   onOptions: (o: UiOptions) => void;
   cjkInstalled: boolean;
+  mathInstalled: boolean;
   offlineReady: boolean;
   onOpenPanel: () => void;
   /** Why the page range is invalid, or null. */
@@ -47,6 +48,7 @@ export function TopBar({
   options,
   onOptions,
   cjkInstalled,
+  mathInstalled,
   offlineReady,
   onOpenPanel,
   pagesError,
@@ -128,8 +130,19 @@ export function TopBar({
           />
           Chinese
         </label>
-        <label title="Math (LaTeX) arrives in stage S9">
-          <input type="checkbox" checked={false} disabled />
+        <label
+          title={
+            mathInstalled
+              ? 'Read lines with math as LaTeX (slower: a decoder runs per math line)'
+              : 'Install the math pack first (Settings)'
+          }
+        >
+          <input
+            type="checkbox"
+            checked={options.math && mathInstalled}
+            disabled={!mathInstalled}
+            onChange={(e) => set('math', e.target.checked)}
+          />
           Math
         </label>
         <label title="Keep page headers and footers in the output">
