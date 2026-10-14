@@ -6,15 +6,19 @@ import { getViewer } from '../runtime/viewer';
 import type { ModelCheck } from '../runtime/viewer-api';
 import { formatBytes } from '../format';
 import { PoolSettings } from './PoolSettings';
+import { HistorySettings } from './HistorySettings';
+import type { HistoryRecord } from '../history';
 
 export function OfflinePanel({
   packs,
   engine,
   onClose,
+  onShowRun,
 }: {
   packs: PacksState;
   engine: EngineState;
   onClose: () => void;
+  onShowRun: (rec: HistoryRecord) => void;
 }) {
   const required = PACKS.filter((p) => !p.optional);
   const missing = required.filter((p) => !packs.status[p.id]?.complete);
@@ -158,6 +162,12 @@ export function OfflinePanel({
           )}
         </p>
         <PoolSettings />
+        <HistorySettings
+          onShow={(rec) => {
+            onShowRun(rec);
+            onClose();
+          }}
+        />
       </div>
     </div>
   );

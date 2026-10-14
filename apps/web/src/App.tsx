@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { PACKS, packBytes } from '@ocr-lab/packs';
 import { usePacks } from './hooks/usePacks';
 import { useLaunchFiles } from './hooks/useLaunchFiles';
+import { useSharedFile } from './hooks/useSharedFile';
 import { useEngine } from './hooks/useEngine';
 import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
@@ -48,6 +49,7 @@ export function App() {
     setSel(null);
   }, []);
   useLaunchFiles(onFile);
+  const shareMessage = useSharedFile(onFile);
 
   const complete = (id: string) => packs.status[id]?.complete ?? false;
   const runtimeInstalled = RUNTIME.every((p) => complete(p.id));
@@ -56,8 +58,26 @@ export function App() {
   const doc = useDocument(file, engine.status === 'ready');
   const ocr = useOcr();
   const { reset: resetOcr } = ocr;
-  useEffect(() => resetOcr(), [file, resetOcr]);
-  const active = ocr.state.status === 'idle' ? null : ocr.state;
+  const ocrState = useRef(ocr.state);
+  ocrState.current = ocr.state;
+  // A new PDF clears the results, unless they are a finished run of that very PDF
+  // (shown from the history before the PDF was opened).
+  useEffect(() => {
+    const s = ocrState.current;
+    const same =
+      s.status !== 'idle' &&
+      s.status !== 'running' &&
+      file &&
+      s.info.fileName === file.name &&
+      s.info.fileSize === file.size;
+    if (!same) resetOcr();
+  }, [file, resetOcr]);
+  const shown = ocr.state.status === 'idle' ? null : ocr.state;
+  // A run from the history is drawn on the page only when its PDF is the open one.
+  const active =
+    shown && file && shown.info.fileName === file.name && shown.info.fileSize === file.size
+      ? shown
+      : null;
   const pageStates: PageStates = {};
   if (active)
     for (const i of active.run.order) {
@@ -130,6 +150,16 @@ export function App() {
           <button onClick={() => void sw.updateServiceWorker(true)}>Reload</button>
         </div>
       )}
+      {shown && !active && (
+        <div className="banner info" role="status">
+          Showing a saved run of “{shown.info.fileName}”. Open that PDF to see it on the pages.
+        </div>
+      )}
+      {shareMessage && (
+        <div className="banner" role="status">
+          {shareMessage}
+        </div>
+      )}
       {!requiredInstalled && (
         <div className="banner info" role="status">
           Download the engine and models once (about {formatBytes(missingBytes)}) to view and OCR
@@ -166,7 +196,12 @@ export function App() {
         ocr={ocr.state}
       />
       {panelOpen && (
-        <OfflinePanel packs={packs} engine={engine} onClose={() => setPanelOpen(false)} />
+        <OfflinePanel
+          packs={packs}
+          engine={engine}
+          onClose={() => setPanelOpen(false)}
+          onShowRun={ocr.show}
+        />
       )}
     </div>
   );

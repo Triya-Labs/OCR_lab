@@ -1,12 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
 import type { DocumentResult, EngineOptions, PageResult } from '@ocr-lab/engine-api';
 import { devicePlan, getPool, type PlanSource } from '../runtime/ocr';
+import { getSettings } from '../settings';
+import { saveRun, type HistoryRecord } from '../history';
 
 export type OcrRun = DocumentResult & { order: number[] };
 
 /** What a run was started with: the file, the pool shape, when. */
 export interface RunInfo {
   fileName: string;
+  fileSize: number;
   options: EngineOptions;
   workers: number;
   threads: number;
@@ -37,6 +40,9 @@ const emptyRun = (pageCount: number, order: number[]): OcrRun => ({
   order,
 });
 
+/** Fired on window when a run was saved to the history. */
+export const HISTORY_SAVED = 'ocr-lab:history-saved';
+
 /** Runs a document through the page-worker pool, streaming page results into state. */
 export function useOcr() {
   const [state, setState] = useState<OcrState>({ status: 'idle' });
@@ -60,6 +66,7 @@ export function useOcr() {
       const plan = devicePlan();
       const info: RunInfo = {
         fileName: file.name,
+        fileSize: file.size,
         options,
         workers: Math.min(plan.workers, order.length),
         threads: plan.threadsPerWorker,
@@ -99,7 +106,12 @@ export function useOcr() {
         );
         current = result;
         stages = {};
-        publish(result.cancelled ? 'cancelled' : 'done');
+        const status = result.cancelled ? 'cancelled' : 'done';
+        publish(status);
+        if (getSettings().history && result.done > 0)
+          void saveRun(file, info, result, status)
+            .then(() => dispatchEvent(new Event(HISTORY_SAVED)))
+            .catch(() => undefined);
         // For the lab's browser benchmark (e2e/bench.spec.ts): the last run's results.
         (globalThis as { __ocrLastRun?: OcrRun }).__ocrLastRun = result;
       } catch (e) {
@@ -110,11 +122,23 @@ export function useOcr() {
   );
 
   const cancel = useCallback(() => abort.current?.abort(), []);
+  /** Show a run from the history (its results; the PDF is not stored). */
+  const show = useCallback((rec: HistoryRecord) => {
+    abort.current?.abort();
+    abort.current = null;
+    setState({
+      status: rec.status,
+      run: rec.run,
+      stages: {},
+      arrivals: rec.run.order.filter((i) => rec.run.pages[i]),
+      info: rec.info,
+    });
+  }, []);
   const reset = useCallback(() => {
     abort.current?.abort();
     abort.current = null;
     setState({ status: 'idle' });
   }, []);
 
-  return { state, run, cancel, reset };
+  return { state, run, cancel, reset, show };
 }

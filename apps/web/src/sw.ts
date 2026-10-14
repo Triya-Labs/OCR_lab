@@ -7,6 +7,7 @@ import {
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { PACKS_CACHE } from '@ocr-lab/packs/browser';
+import { SHARE_CACHE, SHARE_KEY, SHARE_NAME_HEADER } from './share';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -46,6 +47,35 @@ registerRoute(
     const hit = await (await caches.open(PACKS_CACHE)).match(url.pathname);
     return hit ?? fetch(request);
   },
+);
+
+// Share target (manifest share_target): the shared PDF stays in this browser.
+registerRoute(
+  ({ url }) => sameOrigin(url) && url.pathname === '/share',
+  async ({ request }) => {
+    try {
+      const form = await request.formData();
+      const file = [...form.values()].find(
+        (v): v is File =>
+          v instanceof File && (v.type === 'application/pdf' || /\.pdf$/i.test(v.name)),
+      );
+      if (!file) return Response.redirect('/?share=none', 303);
+      const cache = await caches.open(SHARE_CACHE);
+      await cache.put(
+        SHARE_KEY,
+        new Response(file, {
+          headers: {
+            'Content-Type': 'application/pdf',
+            [SHARE_NAME_HEADER]: encodeURIComponent(file.name || 'shared.pdf'),
+          },
+        }),
+      );
+      return Response.redirect('/?share=1', 303);
+    } catch {
+      return Response.redirect('/?share=failed', 303);
+    }
+  },
+  'POST',
 );
 
 self.addEventListener('message', (e) => {
