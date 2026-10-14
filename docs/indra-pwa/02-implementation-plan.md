@@ -153,7 +153,8 @@ against onnxruntime-web WASM.
   §10): chars ≥ 99.5%, box IoU ≥ 0.98, labels ≥ 98%, markdown ≥ 0.98.
 - A Node benchmark script prints per-stage ms. Recorded in `lab/bench/`.
 
-**Session prompt**
+**Session prompt**: the full, self-contained one is in
+[next-session-S4.md](next-session-S4.md). Short form:
 > Read `docs/indra-pwa/04-python-to-ts-port-map.md` (§5–§6 first), `tools/reference/README.md`, then the other docs. Do Stage S4: port the OCR path of indra-ocr 0.3.1 to `packages/indra-ts` in the order given in §4 of the port map, gating each module on its golden-fixture tests, then the end-to-end parity gates. Keep the code DOM-free. Record a benchmark in `lab/bench/`. If the stage is too big for one session, stop after `order_post`/`layout_post` with all tests green and write a handoff note in `lab/bench/HANDOFF.md`.
 
 ---
