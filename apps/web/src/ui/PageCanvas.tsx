@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { getEngine } from '../runtime/engine';
+import { getViewer } from '../runtime/viewer';
 
-/** One PDF page rendered by PDFium in the engine worker, drawn into a canvas. */
+/** One PDF page rendered by PDFium in the viewer worker, drawn into a canvas. */
 export function PageCanvas({
   index,
   scale,
@@ -19,7 +19,7 @@ export function PageCanvas({
   const [ms, setMs] = useState<number | null>(null);
   useEffect(() => {
     let alive = true;
-    getEngine()
+    getViewer()
       .render(index, scale)
       .then((p) => {
         const c = ref.current;

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { getEngine } from '../runtime/engine';
+import { getViewer } from '../runtime/viewer';
 
 export type DocState =
   | { status: 'none' }
   | { status: 'opening' }
-  | { status: 'open'; pageCount: number; sizes: [number, number][] }
+  | { status: 'open'; pageCount: number; sizes: [number, number][]; password: string | null }
   | { status: 'error'; message: string };
 
-/** Opens the chosen PDF in the engine worker (asks for a password when needed). */
+/** Opens the chosen PDF in the viewer worker (asks for a password when needed). */
 export function useDocument(file: File | null, engineReady: boolean): DocState {
   const [state, setState] = useState<DocState>({ status: 'none' });
   useEffect(() => {
@@ -19,9 +19,15 @@ export function useDocument(file: File | null, engineReady: boolean): DocState {
       const data = new Uint8Array(await file.arrayBuffer());
       let password: string | undefined;
       for (;;) {
-        const r = await getEngine().open(data.slice(), password);
+        const r = await getViewer().open(data.slice(), password);
         if (!alive) return;
-        if (r.ok) return setState({ status: 'open', pageCount: r.pageCount!, sizes: r.sizes! });
+        if (r.ok)
+          return setState({
+            status: 'open',
+            pageCount: r.pageCount!,
+            sizes: r.sizes!,
+            password: password ?? null,
+          });
         if (r.code === 'password') {
           const p = window.prompt(
             password === undefined

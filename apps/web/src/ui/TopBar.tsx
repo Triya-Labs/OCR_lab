@@ -25,6 +25,11 @@ interface Props {
   cjkInstalled: boolean;
   offlineReady: boolean;
   onOpenPanel: () => void;
+  /** Why OCR cannot run yet, or null when it can. */
+  runBlocked: string | null;
+  running: boolean;
+  onRun: () => void;
+  onCancel: () => void;
 }
 
 export function TopBar({
@@ -35,6 +40,10 @@ export function TopBar({
   cjkInstalled,
   offlineReady,
   onOpenPanel,
+  runBlocked,
+  running,
+  onRun,
+  onCancel,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const set = <K extends keyof EngineOptions>(k: K, v: EngineOptions[K]) =>
@@ -109,9 +118,18 @@ export function TopBar({
           Headers/footers
         </label>
       </div>
-      <button className="primary" disabled title="The OCR engine is ported in stages S4–S7">
-        Run
-      </button>
+      {running ? (
+        <button onClick={onCancel}>Cancel</button>
+      ) : (
+        <button
+          className="primary"
+          disabled={runBlocked !== null}
+          title={runBlocked ?? 'Run OCR on every page (on this device)'}
+          onClick={onRun}
+        >
+          Run
+        </button>
+      )}
       <div className="spacer" />
       <button className={offlineReady ? 'badge ok' : 'badge'} onClick={onOpenPanel}>
         {offlineReady ? '● Offline-ready' : '○ Not offline-ready'}

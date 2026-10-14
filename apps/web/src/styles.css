@@ -391,3 +391,42 @@ progress {
 .checks td.error {
   color: var(--error);
 }
+
+/* OCR results (S6: streamed per page, shown in document order) */
+.ocr-summary {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.result-page {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.result-page h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.result-page.queued {
+  opacity: 0.6;
+}
+pre.md {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  margin: 0;
+}
+.result-page .error {
+  color: #b3261e;
+  font-size: 12px;
+}
+table.timings {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+table.timings th,
+table.timings td {
+  padding: 2px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
