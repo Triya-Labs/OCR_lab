@@ -1,24 +1,31 @@
 # OCR_lab: notes for Claude Code sessions
 
 This lab runs small OCR models fully in the browser, as an offline PWA hosted on
-Cloudflare (Workers static assets + R2). The current track is Indra OCR. Read
-`docs/indra-pwa/` before changing anything: 00 research, 01 architecture,
-02 staged plan (S1–S10), 03 output formats, 04 Python→TS port map,
-05 deployment.
+Cloudflare (Workers static assets + R2). The current track is Indra OCR 1.1
+(indra-ocr 1.1.2, models v1.1.0). Read `docs/indra-pwa/` before changing
+anything: 00 research, 01 architecture, 02 staged plan (S1–S11), 03 output
+formats, 04 Python→TS port map, 05 deployment, 06 the 1.1 upgrade.
 
 ## Layout
 - `apps/web`: the PWA (Vite + React + TS). `src/sw.ts` is the service worker
   (precached shell; it only reads the packs cache).
 - `packages/packs`: pack manifest (`src/packs.json`: model packs from R2, runtime
-  packs from static assets, all pinned by sha256) and the browser installer.
+  packs from static assets, all pinned by sha256) and the browser installer
+  (`migratePacks` moves or drops files of old pack versions). Indra packs:
+  core (required: det, rec, order, orient, script, lm.npz), and the optional
+  script packs cjk, rtl, world, plus math.
 - `packages/pdfium`, `packages/ort`: PDFium WASM and onnxruntime-web wrappers,
   verified against pypdfium2 and native ORT.
 - `packages/indra-ts`: the TypeScript port of indra-ocr (DOM-free; `src` is
   type-checked without the DOM lib). `imgops.ts` is bit-exact with OpenCV 5.0.0;
   `pymath.ts`/`pystr.ts` reproduce numpy and Python semantics (float32 pairwise
-  sums, numpy's SIMD exp/log, str predicates, round); `unicode15.ts` is
-  generated (Python 3.13's bidi classes and unassigned set). `pipeline.ts` is
-  `OrtOCR` on an injected session interface; `math.ts` is the `MathReader`
+  sums, numpy's SIMD exp/log, glibc's float64 exp/log as `pyExp`/`pyLog`, str
+  predicates, round); `unicode15.ts` is generated (Python 3.13's bidi classes,
+  combining marks, East Asian wide, unassigned set). `pipeline.ts` is `OrtOCR`
+  on an injected session interface (script routing to the base, cjk, rtl and
+  world recognizers; vertical and right-to-left pages); `lm.ts` is the n-gram
+  LM (`NgramLM.fromNpz`) and the CTC beam search for unsure lines; `rtl.ts`
+  turns visual order into logical order; `math.ts` is the `MathReader`
   (math pack: classifier, encoder, KV-cache decoder); `document.ts` is the `Converter`
   (auto | ocr | text) on a structural PDF interface (`packages/pdfium` fits it).
   `parity/` is the Node harness: end-to-end runs, the TS port of `compare.py`,

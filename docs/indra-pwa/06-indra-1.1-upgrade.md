@@ -1,4 +1,7 @@
-# S11: Indra OCR 1.1 (indra-ocr 1.1.2, models v1.1.0)
+# S11: Indra OCR 1.1 (indra-ocr 1.1.2, models v1.1.0) ✅
+
+Status: done (results in [02-implementation-plan.md](02-implementation-plan.md)
+§S11, findings in the port map §9, numbers in `lab/bench/README.md` §S11).
 
 Datalab released Indra OCR 1.1 (Oct 19, 2026): new and retrained models, four
 recognizers routed by a line classifier, n-gram language models for unsure

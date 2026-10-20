@@ -8,7 +8,7 @@ switching tabs or exporting never re-runs OCR.
 ```ts
 interface ExportDoc {                // packages/formats/src/doc.ts
   file: string;                      // the PDF's name
-  engine: string;                    // "indra-ocr@0.3.1+models-v3.1"
+  engine: string;                    // "indra-ocr@1.1.2+models-v1.1.0"
   options: EngineOptions;
   pages: PageResult[];               // done pages in the run's order (01-architecture §4)
 }
@@ -100,7 +100,7 @@ id's last part.
   ],
   "block_type": "Document",
   "metadata": {
-    "engine": "indra-ocr@0.3.1+models-v3.1",
+    "engine": "indra-ocr@1.1.2+models-v1.1.0",
     "table_of_contents": [ { "title": "…", "heading_level": 2, "page_id": 0, "polygon": [...] } ],
     "page_stats": [ { "page_id": 0, "text_extraction_method": "text", "block_counts": [["Text", 5], …],
                       "rotation": 0, "skew": 0, "note": "…", "timings": { … } } ]

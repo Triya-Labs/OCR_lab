@@ -24,7 +24,7 @@ numbers behind the decisions below.
 | A7 | Internal data model | **Indra `Page` (lines, blocks, markdown, source, rotation, skew, timings) per page**, wrapped in a `DocumentResult`; every export is a pure function of that | Exporters reading model outputs directly (couples formats to one engine) |
 | A8 | Lab extensibility | An **`OcrEngine` interface**; Indra is the first adapter. Results normalize to the same schema | Indra-specific UI |
 | A9 | UI stack | **Vite + React + TypeScript**, Comlink for worker RPC, vite-plugin-pwa (injectManifest) | Heavier frameworks; no SSR needed |
-| A10 | Version pinning | Engine = indra-ocr **0.3.1** logic + models **v3.1** (HF `d7c839c8`) + onnxruntime-web **1.30.0** + @embedpdf/pdfium **2.15.1**. All pinned in a pack manifest | Floating versions (silent parity drift) |
+| A10 | Version pinning | Engine = indra-ocr **1.1.2** logic + models **v1.1.0** (HF `a1283c4b`; S11, was 0.3.1 + v3.1) + onnxruntime-web **1.30.0** + @embedpdf/pdfium **2.15.1**. All pinned in a pack manifest | Floating versions (silent parity drift) |
 
 ## 2. System overview
 
@@ -104,7 +104,7 @@ and later in a Cloudflare Worker or a CLI.
 ```ts
 // packages/engine-api
 export interface OcrEngine {
-  id: string;                         // "indra-ocr@0.3.1+models-v3.1"
+  id: string;                         // "indra-ocr@1.1.2+models-v1.1.0"
   packs: PackId[];                    // what must be cached before init
   init(ctx: EngineContext): Promise<void>;          // inside a page worker
   processPage(doc: PdfDocHandle, index: number, opts: EngineOptions,
@@ -130,8 +130,9 @@ export interface PageResult {          // = Indra's Page, engine-neutral
 block to its lines, and lets exporters build Line children in JSON.
 
 Options mirror the Python API one to one: `mode` (`auto|ocr|text`), `dpi`
-(200), `pdfOrder`, `imageOcr`, `furniture`, `math`, `maxPages`/`pageRange`,
-`password`. Lab-only extras: `threadsPerWorker`, `workers`, `ep`
+(200), `imageOcr`, `furniture`, `math`, `maxPages`/`pageRange`, `password`
+(1.1 dropped `pdf_order`); `scripts` picks the script packs to load, as
+Python loads the recognizers it has downloaded. Lab-only extras: `threadsPerWorker`, `workers`, `ep`
 (`wasm|webgpu`).
 
 ## 5. Page worker internals
@@ -144,7 +145,7 @@ sequenceDiagram
   participant O as ORT (wasm)
   S->>W: init(packs urls, options)
   W->>P: init + FPDF_LoadMemDocument(bytes, password)
-  W->>O: create sessions det/rec/order/orient (+script/rec_cjk, +math)
+  W->>O: create sessions det/rec/order/orient/script (+rec_cjk/rec_rtl/rec_world, +math)
   loop page task
     S->>W: process(i)
     W->>P: text layer + 72-dpi render (auto/text modes)
@@ -153,7 +154,7 @@ sequenceDiagram
       W->>O: det → boxes; assign chars; rec for empty lines
     else OCR
       W->>P: render 200 dpi gray
-      W->>O: orient, (deskew in TS), det(+adaptive), script, rec/rec_cjk
+      W->>O: (deskew in TS), orient, det(+adaptive), script, rec/rec_<group> (+LM beam search in TS)
     end
     W->>O: order (+ second pass for tables)
     W-->>S: PageResult (+ progress events per stage)
@@ -180,9 +181,10 @@ Rules carried over from Python, where they matter for memory and stability:
   (`lab/bench/README.md`): 4 × 1 processes a 30-page document 1.75x faster
   than 2 × 2 (the S1–S6 default), and beats 3 × 1, 4 × 2 and an oversubscribed
   5 × 1. Pages in parallel beat ORT threads per page.
-- Memory guard: a worker holds ~120 MB after its first page and up to ~280 MB
-  (the largest page decides; measured in S6). Cap `workers` so that
-  `workers × 280 MB ≤ deviceMemory × 50%`. More memory for more speed is the
+- Memory guard: a worker holds ~120 MB after its first page and up to ~310 MB
+  of WASM memory with 1.1 (the largest page decides; measured in S6, S11), plus
+  ~38–107 MB of language-model tables outside WASM. Cap `workers` so that
+  `workers × 340 MB ≤ deviceMemory × 50%`. More memory for more speed is the
   project's explicit choice.
 - Settings can override the shape (workers, ORT threads per worker); the lab
   also takes `?workers=N&threads=M`.
@@ -199,11 +201,13 @@ A **pack** is a versioned, immutable set of files with a manifest:
     "runtime-ort-wasm@1.30.0": { "files": [{ "path": "ort/1.30.0/ort-wasm-simd-threaded.wasm", "bytes": 14239897, "sha256": "…" }, { "path": "ort/1.30.0/ort-wasm-simd-threaded.mjs", … }] },
     "runtime-ort-webgpu@1.30.0": { … },          // optional, lab experiment
     "runtime-pdfium@2.15.1": { "files": [ { "path": "pdfium/2.15.1/pdfium.wasm", … } ] },
-    "indra-core@v3.1": { "files": [det, rec, order, orient, meta.json, LICENSE, NOTICE], "license": "OpenRAIL-M (modified)", "source": "hf://datalab-to/indra-ocr@d7c839c8" },
-    "indra-cjk@v3.1":  { "files": [script, rec_cjk] },
-    "indra-math@v3.1": { "files": [mathcls, math_enc, math_dec_init, math_dec_step, math_meta.json] }
+    "indra-core@v1.1":  { "files": [det, rec, order, orient, script, lm.npz, meta.json, LICENSE], "license": "OpenRAIL-M (modified)", "source": "hf://datalab-to/indra-ocr@a1283c4b" },
+    "indra-cjk@v1.1":   { "files": [rec_cjk, lm_cjk.npz] },
+    "indra-rtl@v1.1":   { "files": [rec_rtl] },
+    "indra-world@v1.1": { "files": [rec_world, lm_world.npz] },
+    "indra-math@v1.1":  { "files": [mathcls, math_enc, math_dec_init, math_dec_step, math_meta.json] }
   },
-  "engines": { "indra": { "requires": ["runtime-ort-wasm@1.30.0", "runtime-pdfium@2.15.1", "indra-core@v3.1"], "optional": ["indra-cjk@v3.1", "indra-math@v3.1"] } }
+  "engines": { "indra": { "requires": ["runtime-ort-wasm@1.30.0", "runtime-pdfium@2.15.1", "indra-core@v1.1"], "optional": ["indra-cjk@v1.1", "indra-rtl@v1.1", "indra-world@v1.1", "indra-math@v1.1"] } }
 }
 ```
 

@@ -16,6 +16,10 @@ Node 22, Python 3.13). To reproduce: `lab/spikes/00-feasibility/run.sh`.
 
 ## 1. What Indra OCR actually is (from the source, not the marketing)
 
+> Written for indra-ocr 0.3.1 + models v3.1 (S0). The lab now runs indra-ocr
+> 1.1.2 + models v1.1.0: see [06-indra-1.1-upgrade.md](06-indra-1.1-upgrade.md)
+> for what changed (four recognizers, language models, RTL and vertical pages).
+
 Package `indra-ocr==0.3.1` (Apache-2.0), models `datalab-to/indra-ocr` tag
 `v3.1` (HF commit `d7c839c8`, modified OpenRAIL-M). Python dependencies:
 `numpy`, `opencv-python-headless`, `onnxruntime`, `pypdfium2`. There is no
