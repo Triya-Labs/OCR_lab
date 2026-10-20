@@ -1,17 +1,20 @@
-// Ported from indra_ocr/document.py (indra-ocr 0.3.1, https://github.com/datalab-to/indra).
+// Ported from indra_ocr/document.py (indra-ocr 1.1.2, https://github.com/datalab-to/indra).
 // Modified from the original (Apache-2.0): PDFs are opened through an injected
 // opener (packages/pdfium in the browser and in Node) instead of a file path;
 // image files are decoded by the caller (convertImages takes grayscale pages).
+// A page whose /Rotate is cleared for reading gets it back before it is closed
+// (Python leaves the in-memory page at 0; no effect on the output).
 
 import type { DetBox } from './det_post';
-import type { GrayU8 } from './imgops';
+import { rot90, type GrayU8 } from './imgops';
 import { MATH_MIN_CONF, type AnyRecLine, type AnyToken, type OrtOCR, type Page } from './pipeline';
 import { bidiClass, cps, isAlphaChar, isSpaceChar, pyStrip } from './pystr';
 import { cropLines } from './rec_preproc';
 import {
   BROKEN_FONT_MAP,
-  pdfOrderCoherent,
+  pageTurn,
   readTextLayer,
+  verticalLayout,
   type PageLike,
   type TextLayer,
   type TextLine,
@@ -22,6 +25,11 @@ const f32 = Math.fround; // module-local (see imgops.ts)
 export const CHECK_DPI = 72.0; // resolution of the render for the text-layer ink checks
 export const MAX_PAGE_PIXELS = 100e6; // larger pages render at a lower dpi
 export const READABLE_MIN = 0.9; // share of the layer's letters the recognizer must know
+export const AGREE_LINES = 6; // text-layer lines whose script is checked against the page image
+export const AGREE_SHARE = 0.25; // under this share of agreeing lines, the layer is not the page's text
+export const LATIN_CODES = 0.9; // a layer line this Latin while its image is another script: legacy font codes
+/** Page.note when the check sends a page to OCR. */
+export const NOT_THE_PAGE = 'text layer does not match the page';
 
 export type Mode = 'auto' | 'ocr' | 'text';
 
@@ -30,12 +38,36 @@ export class InputError extends Error {
   override name = 'InputError';
 }
 
+/** Share of the letters in text that are basic Latin (a-z, A-Z). */
+export function latinShare(text: string): number {
+  const letters = cps(text).filter(isAlphaChar);
+  return letters.filter((c) => c.codePointAt(0)! < 0x80).length / Math.max(letters.length, 1);
+}
+
+/**
+ * Whether a text layer matches its page: at least AGREE_SHARE of the checked
+ * lines agree. A legacy font (Kruti Dev and DevLys for Hindi, Bijoy for Bangla)
+ * stores Latin codes for another script, so almost every line disagrees.
+ */
+export function layerAgrees(agree: boolean[]): boolean {
+  return !agree.length || agree.filter(Boolean).length >= AGREE_SHARE * agree.length;
+}
+
+/** The recognizer vocabularies `readable` looks in (OrtOCR's base vocab and its group recognizers'). */
+export interface ReadableOcr {
+  vocab: { index: Map<string, number> };
+  groups: ReadonlyMap<string, { vocab: { index: Map<string, number> } }>;
+}
+
 /** Whether the recognizer can read the script of these text-layer runs. */
-export function readable(ocr: Pick<OrtOCR, 'vocab' | 'vocabCjk'>, runs: TextLine[]): boolean {
+export function readable(ocr: ReadableOcr, runs: TextLine[]): boolean {
   const letters = runs.flatMap((r) => cps(r.text).filter(isAlphaChar));
   if (!letters.length) return true;
-  const cjk = ocr.vocabCjk?.index;
-  const known = letters.filter((c) => ocr.vocab.index.has(c) || !!cjk?.has(c)).length;
+  const vocabs = [ocr.vocab.index, ...[...ocr.groups.values()].map((g) => g.vocab.index)];
+  // A recognizer that reads Hangul as jamo knows a syllable by its jamo.
+  const known = letters.filter((c) =>
+    vocabs.some((v) => v.has(c) || cps(c.normalize('NFD')).every((j) => v.has(j))),
+  ).length;
   return known >= READABLE_MIN * letters.length;
 }
 
@@ -52,6 +84,18 @@ export function rightToLeft(tokens: AnyToken[]): boolean {
   return rtl > ltr;
 }
 
+/** Whether more than `frac` of `box` lies inside one of `boxes` (float32 boxes, numpy's float32 arithmetic). */
+export function covered(box: ArrayLike<number>, boxes: ArrayLike<number>[], frac = 0.5): boolean {
+  const [x0, y0, x1, y1] = [f32(box[0]!), f32(box[1]!), f32(box[2]!), f32(box[3]!)];
+  let area = f32(f32(x1 - x0) * f32(y1 - y0));
+  if (1e-6 > area) area = f32(1e-6);
+  return boxes.some((b) => {
+    const ix = Math.max(f32(Math.min(x1, b[2]!) - Math.max(x0, b[0]!)), 0);
+    const iy = Math.max(f32(Math.min(y1, b[3]!) - Math.max(y0, b[1]!)), 0);
+    return f32(f32(ix * iy) / area) > frac;
+  });
+}
+
 /** A text-layer token: (char, page x in pixels, run index). */
 export type RunToken = [string, number, number];
 
@@ -59,6 +103,7 @@ export type RunToken = [string, number, number];
  * Tokens (char, x, content index) per detected line. Each character goes to the
  * smallest detected box that contains its center (a space follows the character
  * before it); inside a line, runs keep the PDF order and are ordered by x.
+ * A run's content index is its `seq` (its place among all the page's runs).
  * `boxes` are pixels (float32 values), `k` pixels per point.
  */
 export function assignRuns(
@@ -75,7 +120,8 @@ export function assignRuns(
   const parts = boxes.map(() => new Map<number, RunToken[]>());
   const area = boxes.map((b) => f32(f32(b[2]! - b[0]!) * f32(b[3]! - b[1]!)));
   let lost = 0;
-  runs.forEach((run, idx) => {
+  runs.forEach((run, pos) => {
+    const idx = run.seq ?? pos;
     let j: number | null = null;
     for (const [c, b] of run.chars) {
       if (!isSpaceChar(c)) {
@@ -138,8 +184,6 @@ export interface ConverterOptions {
   dpi?: number;
   /** auto: text layer where sound, OCR elsewhere; ocr: always OCR; text: text layer even when the checks fail. */
   mode?: Mode;
-  /** Keep the PDF content order when it is coherent. */
-  pdfOrder?: boolean;
   /** OCR detected lines that hold no text-layer characters. */
   imageOcr?: boolean;
   /** Largest render in pixels (default MAX_PAGE_PIXELS); the browser lowers it on small devices. */
@@ -152,7 +196,6 @@ const now = () => performance.now();
 export class Converter {
   readonly dpi: number;
   readonly mode: Mode;
-  readonly pdfOrder: boolean;
   readonly imageOcr: boolean;
   readonly maxPagePixels: number;
 
@@ -165,7 +208,6 @@ export class Converter {
     if (!['auto', 'ocr', 'text'].includes(this.mode)) {
       throw new Error(`mode must be auto, ocr or text, not '${this.mode}'`);
     }
-    this.pdfOrder = opts.pdfOrder ?? true;
     this.imageOcr = opts.imageOcr ?? true;
     this.maxPagePixels = opts.maxPagePixels ?? MAX_PAGE_PIXELS;
   }
@@ -178,6 +220,7 @@ export class Converter {
 
   async pdfPage(doc: DocLike, index: number): Promise<Page> {
     const page = doc.page(index);
+    let rot: number | null = null; // the page's /Rotate while it is read without it
     try {
       const t: Record<string, number> = {};
       let note = 'mode=ocr';
@@ -186,14 +229,53 @@ export class Converter {
         this.stage('text');
         const t0 = now();
         const s = CHECK_DPI / 72.0;
-        const tl = readTextLayer(page, page.renderGray(s), s);
+        const check = page.renderGray(s);
+        let tl = readTextLayer(page, check, s);
+        // A table set sideways: most characters share one quarter turn. Read the
+        // page turned upright, as the OCR path does with orient.onnx.
+        const k = pageTurn(tl.stats);
+        const r = page.rotation();
+        if (k && (r + 90 * k) % 360 === 0) {
+          // The page's /Rotate alone turns the text: read the page without it.
+          // pdfium builds its text runs in the displayed frame, and on a turned
+          // page it can join a line's font runs out of order.
+          rot = r;
+          page.setRotation(0);
+          const upright = page.renderGray(s);
+          tl = readTextLayer(page, upright, s);
+          if (tl.lines.length && (tl.trusted || this.mode === 'text')) {
+            tl.stats.turn = k;
+            t.text_ms = now() - t0;
+            const out = await this.textPage(page, tl, t, this.mode === 'auto');
+            if (out) return out;
+          }
+          page.setRotation(r);
+          rot = null;
+          tl = readTextLayer(page, rot90(check, -k), s, k);
+        } else if (k) {
+          tl = readTextLayer(page, rot90(check, -k), s, k);
+        } else if (verticalLayout(tl.stats)) {
+          // Vertical writing: upright characters, read in the page turned a
+          // quarter turn counter-clockwise (columns become lines).
+          tl = readTextLayer(page, rot90(check, 1), s, 0, 3);
+          tl.stats.vertical = true;
+        }
         t.text_ms = now() - t0;
         // A layer the recognizer cannot read beats OCR, unless its codes are junk.
         const unreadable = tl.reason !== BROKEN_FONT_MAP && !readable(this.ocr, tl.lines);
-        if (tl.lines.length && (tl.trusted || this.mode === 'text' || unreadable)) {
-          return await this.textPage(page, tl, t);
-        }
         note = tl.reason;
+        if (tl.lines.length && (tl.trusted || this.mode === 'text' || unreadable)) {
+          // A trusted layer in a script the recognizer reads is checked against
+          // what the page shows (legacy fonts store other codes).
+          const out = await this.textPage(
+            page,
+            tl,
+            t,
+            this.mode === 'auto' && tl.trusted && !unreadable,
+          );
+          if (out) return out;
+          note = NOT_THE_PAGE;
+        }
         // A layer with a broken font map still places its glyphs: when most run
         // upright, the page is upright (orient.onnx is not asked).
         const st = tl.stats;
@@ -210,35 +292,78 @@ export class Converter {
       out.note = `${note}; ${out.note}`;
       return out;
     } finally {
+      if (rot !== null) page.setRotation(rot);
       page.close();
     }
   }
 
-  private async textPage(page: PageLike, tl: TextLayer, t: Record<string, number>): Promise<Page> {
+  /**
+   * The page from its text layer. check: first compare the script of up to
+   * AGREE_LINES of the layer's lines with the script the line classifier sees
+   * in their images; when they do not match (layerAgrees), return null, so OCR
+   * reads the page.
+   */
+  private async textPage(
+    page: PageLike,
+    tl: TextLayer,
+    t: Record<string, number>,
+    check = false,
+  ): Promise<Page | null> {
     const k = this.pageScale(page);
+    const turn = tl.stats.turn ?? 0;
+    const frame = tl.stats.frame ?? turn;
+    const vertical = !!tl.stats.vertical;
     this.stage('render');
     let t0 = now();
-    const gray = page.renderGray(k);
+    let gray = page.renderGray(k);
+    if (frame) gray = rot90(gray, -frame);
     t.render_ms = now() - t0;
     this.stage('det');
     t0 = now();
-    const boxes = await this.ocr.detect(gray);
+    const boxes: DetBox[] = await this.ocr.detect(gray);
     t.det_ms = now() - t0;
     const { tokens, lost } = assignRuns(tl.lines, boxes, k);
     const rec: (AnyRecLine | null)[] = boxes.map(() => null);
-    const empty: number[] = [];
+    let empty: number[] = [];
     tokens.forEach((tk, i) => {
       const text = tk.length ? this.ocr.asm.decodeTokens(tk) : '';
       if (text) rec[i] = [text, 1.0, tk];
       else empty.push(i);
     });
+    if (check) {
+      t0 = now();
+      const full = rec.flatMap((r, i) =>
+        r && cps(r[0]).filter(isAlphaChar).length >= 4 ? [i] : [],
+      );
+      const step = Math.max(1, Math.trunc(full.length / AGREE_LINES));
+      const pick = full.filter((_, n) => n % step === 0).slice(0, AGREE_LINES);
+      if (pick.length) {
+        // A line agrees unless its layer text is Latin while the router is sure
+        // its image is another script.
+        const [groups, sure] = await this.ocr.boxGroups(
+          gray,
+          pick.map((i) => boxes[i]!),
+        );
+        const agree = pick.map(
+          (i, n) => !(latinShare(rec[i]![0]) >= LATIN_CODES && groups[n] !== 'base' && sure[n]),
+        );
+        t.check_ms = now() - t0;
+        if (!layerAgrees(agree)) return null;
+      }
+    }
     let source = 'text';
+    // Sideways runs (a rotated table header, a chart's axis label) come from the
+    // layer as their own lines; detected lines on them are not OCR'd.
+    const side = tl.rotated.filter((r) => pyStrip(r.text));
+    const sideBoxes = side.map((r) => r.bbox.map((v) => f32(v * k)));
+    if (side.length && empty.length) empty = empty.filter((i) => !covered(boxes[i]!, sideBoxes));
     if (empty.length && this.imageOcr && readable(this.ocr, tl.lines)) {
       this.stage('rec');
       t0 = now();
       const r = await this.ocr.recognize(
         gray,
         empty.map((i) => boxes[i]!),
+        { vertical },
       );
       empty.forEach((i, n) => {
         if (pyStrip(r[n]![0])) {
@@ -254,15 +379,33 @@ export class Converter {
       t.math_ms = now() - t0;
     }
     const keep = rec.flatMap((r, i) => (r ? [i] : []));
+    const keptBoxes: DetBox[] = keep.map((i) => boxes[i]!);
+    const keptRec: AnyRecLine[] = keep.map((i) => rec[i]!);
+    side.forEach((r, n) => {
+      const b = sideBoxes[n]!;
+      keptBoxes.push([b[0]!, b[1]!, b[2]!, b[3]!, 1.0]);
+      const cx = f32(b[0]! + b[2]!) / 2; // one x: a sideways line is never cut
+      keptRec.push([r.text, 1.0, cps(r.text).map((c): RunToken => [c, cx, r.seq!])]);
+    });
     this.stage('order');
-    const out = await this.ocr.assemble(
-      [gray.width, gray.height],
-      keep.map((i) => boxes[i]!),
-      keep.map((i) => rec[i]!),
-      t,
-      { contentOrder: this.pdfOrder, pdfOrderCoherent },
-    );
+    const out = await this.ocr.assemble([gray.width, gray.height], keptBoxes, keptRec, t, {
+      vertical,
+    });
     out.source = source;
+    out.rotation = 90 * turn;
+    if (vertical) {
+      // back on the page as it is: (x, y) -> (W - y, x)
+      const W = gray.height;
+      const back = (b: ArrayLike<number>): [number, number, number, number] => [
+        W - b[3]!,
+        b[0]!,
+        W - b[1]!,
+        b[2]!,
+      ];
+      for (const ln of out.lines) ln.box = back(ln.box);
+      for (const b of out.blocks) b.bbox = back(b.bbox);
+      out.vertical = true;
+    }
     if (lost) out.note += `; ${lost} chars outside detected lines`;
     return out;
   }
@@ -274,8 +417,8 @@ export class Converter {
 
   /**
    * Text-layer lines that hold math (the classifier, on their crops) are read by
-   * the math reader instead (S9: OrtOCR.math is a hook until then). The line keeps
-   * its place in the content order (its first character's index).
+   * the math reader instead: the layer has the symbols but not the LaTeX. The
+   * line keeps its place in the content order (its first character's index).
    */
   private async readMath(gray: GrayU8, boxes: DetBox[], rec: (AnyRecLine | null)[]): Promise<void> {
     const math = this.ocr.math!;
@@ -309,13 +452,17 @@ export class Converter {
   /**
    * (page index, Page) for each page of a PDF. A page that fails yields an empty
    * Page whose source is "error" and whose note says why; a file that cannot be
-   * opened throws InputError.
+   * opened throws InputError. maxPages: 0 reads every page; a negative value
+   * throws (Python's ValueError).
    */
   async *convert(
     pdfium: PdfOpener,
     bytes: Uint8Array,
     opts: { name?: string; password?: string | null; maxPages?: number } = {},
   ): AsyncGenerator<[number, Page]> {
+    const maxPages = opts.maxPages ?? 0;
+    if (maxPages < 0)
+      throw new RangeError(`max_pages must be 0 (all pages) or more, not ${maxPages}`);
     const name = opts.name ?? 'document';
     let doc: DocLike;
     try {
@@ -329,7 +476,7 @@ export class Converter {
       );
     }
     try {
-      const n = opts.maxPages ? Math.min(doc.pageCount, opts.maxPages) : doc.pageCount;
+      const n = maxPages ? Math.min(doc.pageCount, maxPages) : doc.pageCount;
       for (let i = 0; i < n; i++) yield [i, await safe(() => this.pdfPage(doc, i))];
     } finally {
       doc.close();
@@ -338,6 +485,8 @@ export class Converter {
 
   /** (page index, Page) for decoded image pages (every frame of a multi-page TIFF). */
   async *convertImages(pages: GrayU8[], maxPages = 0): AsyncGenerator<[number, Page]> {
+    if (maxPages < 0)
+      throw new RangeError(`max_pages must be 0 (all pages) or more, not ${maxPages}`);
     const n = maxPages ? Math.min(pages.length, maxPages) : pages.length;
     for (let i = 0; i < n; i++) yield [i, await safe(() => this.ocr.ocr(pages[i]!))];
   }
@@ -358,6 +507,7 @@ async function safe(read: () => Promise<Page>): Promise<Page> {
       blocks: [],
       rotation: 0,
       skew: 0,
+      vertical: false,
     };
   }
 }

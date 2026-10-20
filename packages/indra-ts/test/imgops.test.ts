@@ -1,15 +1,19 @@
 // imgops against OpenCV 5.0.0 (golden/_imgops, tools/reference/imgops_vectors.py).
+// warpRowSumsU8 (estimate_skew's skipping row sums) is checked against the full warp.
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GOLDEN, loadArray, readJson, type ArrayRef, type NdArray } from '@ocr-lab/golden';
 import {
   connectedComponents4,
+  connectedComponents8,
   resize,
   rot90,
   rotationMatrix2D,
   warpAffineF32Constant,
+  warpAffineU8Constant,
   warpAffineU8Replicate,
+  warpRowSumsU8,
   type GrayU8,
 } from '../src';
 
@@ -77,27 +81,50 @@ describe('getRotationMatrix2D', () => {
 });
 
 describe('warpAffine matches cv2.warpAffine bit for bit', () => {
+  const name: Record<string, string> = {
+    warp_u8_replicate: 'uint8 replicate',
+    warp_u8_const: 'uint8 constant',
+    warp_f32_const: 'float32 constant',
+  };
   for (const c of data.cases.filter((x) => x.op.startsWith('warp'))) {
-    const u8 = c.op === 'warp_u8_replicate';
-    it(`${u8 ? 'uint8 replicate' : 'float32 constant'}, ${c.angle} deg`, () => {
+    it(`${name[c.op] ?? c.op}, ${c.angle} deg`, () => {
       const a = input(c.src);
       const img = { width: a.shape[1]!, height: a.shape[0]! };
-      const got = u8
-        ? warpAffineU8Replicate({ ...img, data: a.data as Uint8Array }, c.M!.flat()).data
-        : warpAffineF32Constant({ ...img, data: a.data as Float32Array }, c.M!.flat()).data;
+      const M = c.M!.flat();
+      const got =
+        c.op === 'warp_u8_replicate'
+          ? warpAffineU8Replicate({ ...img, data: a.data as Uint8Array }, M).data
+          : c.op === 'warp_u8_const'
+            ? warpAffineU8Constant({ ...img, data: a.data as Uint8Array }, M).data
+            : warpAffineF32Constant({ ...img, data: a.data as Float32Array }, M).data;
       const want = loadArray(DIR, c.out!).data;
       let diff = 0;
       for (let i = 0; i < want.length; i++) if (got[i] !== want[i]) diff++;
       expect(diff, `${diff} of ${want.length} pixels differ`).toBe(0);
+      if (c.op === 'warp_u8_const') {
+        // estimate_skew's row sums, with the blank pixels skipped
+        const rows = warpRowSumsU8(
+          { ...img, data: a.data as Uint8Array },
+          M,
+          new Float64Array(img.height),
+        );
+        const sums = Array.from({ length: img.height }, (_, y) => {
+          let t = 0;
+          for (let x = 0; x < img.width; x++) t += want[y * img.width + x] as number;
+          return t;
+        });
+        expect(Array.from(rows)).toEqual(sums);
+      }
     });
   }
 });
 
-describe('connectedComponentsWithStats (connectivity 4)', () => {
-  for (const c of data.cases.filter((x) => x.op === 'cc4')) {
-    it(c.src, () => {
+describe('connectedComponentsWithStats (connectivity 4 and 8)', () => {
+  for (const c of data.cases.filter((x) => x.op === 'cc4' || x.op === 'cc8')) {
+    it(`${c.op} ${c.src}`, () => {
       const m = input(c.src);
-      const got = connectedComponents4(m.data as Uint8Array, m.shape[1]!, m.shape[0]!);
+      const cc = c.op === 'cc4' ? connectedComponents4 : connectedComponents8;
+      const got = cc(m.data as Uint8Array, m.shape[1]!, m.shape[0]!);
       expect(got.n).toBe(c.n);
       expect(Array.from(got.labels)).toEqual(
         Array.from(loadArray(DIR, c.labels!).data as Int32Array),
