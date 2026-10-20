@@ -1,6 +1,7 @@
 // Node harness for the end-to-end parity runs: converts each fixture with the
 // TypeScript Converter (document.ts) on packages/pdfium and onnxruntime-web
-// (WASM, single-threaded), and writes documents and pages in the golden format
+// (WASM, single-threaded) on the model sets of tools/reference (core, scripts,
+// math), and writes documents and pages in the golden format
 // (tools/reference/README.md), so tools/reference/compare.py or score.ts can
 // score them. Every golden config is covered (the math ones since S9).
 
@@ -25,13 +26,23 @@ import {
   type OcrSession,
   type Page,
 } from '../src';
+import { NgramLM } from '../src/lm';
 
 const require = createRequire(import.meta.url);
 const fromPdfium = createRequire(require.resolve('@ocr-lab/pdfium'));
 const fromOrt = createRequire(require.resolve('@ocr-lab/ort'));
 
+/**
+ * Model sets (tools/reference/fetch_models.py): core is the app's default
+ * install (script.onnx is there but unused without a group recognizer);
+ * scripts adds the cjk, rtl and world packs (Python's default download); math
+ * adds the math pack (Python's --math download).
+ */
+export type ModelSet = 'core' | 'scripts' | 'math';
+export const GROUPS = ['cjk', 'rtl', 'world'] as const;
+
 export interface Config {
-  models: 'core' | 'cjk' | 'math';
+  models: ModelSet;
   mode: Mode;
   furniture?: boolean;
   no_password?: boolean;
@@ -43,9 +54,9 @@ export const CONFIGS: Record<string, Config> = {
   ocr: { models: 'core', mode: 'ocr' },
   text: { models: 'core', mode: 'text' },
   'auto-furniture': { models: 'core', mode: 'auto', furniture: true },
-  'auto-cjk': { models: 'cjk', mode: 'auto' },
-  'ocr-cjk': { models: 'cjk', mode: 'ocr' },
   'auto-nopass': { models: 'core', mode: 'auto', no_password: true },
+  'auto-scripts': { models: 'scripts', mode: 'auto' },
+  'ocr-scripts': { models: 'scripts', mode: 'ocr' },
   'auto-math': { models: 'math', mode: 'auto' },
   'ocr-math': { models: 'math', mode: 'ocr' },
 };
@@ -80,25 +91,66 @@ function session(name: string): Promise<Session> {
 
 let ortWasm: Uint8Array | undefined;
 
-/** An OrtOCR for a model set, like indra_ocr.load(threads=1). */
-export async function loadOcr(models: Config['models'], furniture = false): Promise<OrtOCR> {
+const lms = new Map<string, NgramLM>();
+/** The n-gram LM of a recognizer: lm.npz for base, lm_<group>.npz for a group (when the pack has one). */
+function lm(name: string): NgramLM | null {
+  const file = name === 'base' ? 'lm.npz' : `lm_${name}.npz`;
+  if (!lms.has(file)) {
+    let bytes: Uint8Array;
+    try {
+      bytes = modelBytes(file);
+    } catch {
+      return null; // rtl has no LM
+    }
+    lms.set(file, NgramLM.fromNpz(bytes));
+  }
+  return lms.get(file)!;
+}
+
+/** The group recognizers a model set loads. */
+export const groupsOf = (models: ModelSet): (typeof GROUPS)[number][] =>
+  models === 'core' ? [] : [...GROUPS];
+
+/**
+ * An OrtOCR for a model set, like indra_ocr.load(threads=1) on that folder:
+ * every recognizer with its LM (meta.lm_params applies per group), script.onnx
+ * (unused by core: no group recognizer), the math reader with the math set.
+ */
+export async function loadOcr(models: ModelSet, furniture = false): Promise<OrtOCR> {
   ortWasm ??= readFileSync(fromOrt.resolve('onnxruntime-web/ort-wasm-simd-threaded.wasm'));
   configureOrt({ wasmBinary: ortWasm, numThreads: 1 });
   const meta = JSON.parse(new TextDecoder().decode(modelBytes('meta.json'))) as OcrMeta;
-  const cjk = models === 'cjk';
-  const [det, rec, order, orient, script, recCjk] = await Promise.all(
-    ['det.onnx', 'rec.onnx', 'order.onnx', 'orient.onnx', 'script.onnx', 'rec_cjk.onnx'].map(
-      (n, i) => (i < 4 || cjk ? session(n).then(adapt) : Promise.resolve(null)),
-    ),
+  const groups = groupsOf(models);
+  const [det, rec, order, orient, script, ...recs] = await Promise.all(
+    [
+      'det.onnx',
+      'rec.onnx',
+      'order.onnx',
+      'orient.onnx',
+      'script.onnx',
+      ...groups.map((g) => `rec_${g}.onnx`),
+    ].map((n) => session(n).then(adapt)),
   );
+  const lmsOf: Partial<Record<'base' | (typeof GROUPS)[number], NgramLM>> = {};
+  for (const name of ['base', ...groups] as const) {
+    const m = lm(name);
+    if (m) lmsOf[name] = m;
+  }
   return new OrtOCR(
-    { det: det!, rec: rec!, order, orient, script, recCjk },
+    {
+      det: det!,
+      rec: rec!,
+      order,
+      orient,
+      script,
+      groups: Object.fromEntries(groups.map((g, i) => [g, recs[i]!])),
+    },
     meta,
     {
       vocab: Vocab.fromJson(meta.vocab),
-      vocabCjk: cjk && meta.vocab_cjk ? Vocab.fromJson(meta.vocab_cjk) : null,
+      groups: Object.fromEntries(groups.map((g) => [g, Vocab.fromJson(meta[`vocab_${g}`]!)])),
     },
-    { furniture, math: models === 'math' ? await loadMath() : null },
+    { furniture, math: models === 'math' ? await loadMath() : null, lms: lmsOf },
   );
 }
 
@@ -115,6 +167,7 @@ export interface FinalPage {
   source: string;
   rotation: number;
   skew: number;
+  vertical: boolean;
   note: string;
   lines: { box: number[]; text: string; conf: number }[];
   markdown: string | null;
@@ -129,6 +182,7 @@ export function finalPage(i: number, p: Page): FinalPage {
     source: p.source,
     rotation: p.rotation,
     skew: p.skew,
+    vertical: p.vertical,
     note: p.note,
     lines: p.lines,
     markdown: p.markdown,

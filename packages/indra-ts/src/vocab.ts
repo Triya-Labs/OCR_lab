@@ -1,4 +1,4 @@
-// Ported from indra_ocr/vocab.py (indra-ocr 0.3.1, https://github.com/datalab-to/indra).
+// Ported from indra_ocr/vocab.py (indra-ocr 1.1.2, https://github.com/datalab-to/indra).
 // Modified from the original (Apache-2.0): inference only (from_json, index,
 // chars, decode). Label canonicalization, tokenization and encoding (training)
 // are not ported.
@@ -20,11 +20,14 @@ export class Vocab {
   readonly chars: string[];
   readonly index: Map<string, number>;
   readonly hasCommands: boolean;
+  /** Hangul syllables read as jamo: decode composes them back (NFC). */
+  readonly jamo: boolean;
 
   constructor(chars: string[]) {
     this.chars = [...chars];
     this.index = new Map(this.chars.map((c, i) => [c, i + 1]));
     this.hasCommands = this.chars.some((c) => pyLen(c) > 1);
+    this.jamo = this.index.has('\u1100');
   }
 
   get nClasses(): number {
@@ -37,6 +40,7 @@ export class Vocab {
       const i = ids[k]!;
       if (i > 0 && i <= this.chars.length) toks.push(this.chars[i - 1]!);
     }
+    if (this.jamo) return toks.join('').normalize('NFC'); // compose the jamo into syllables
     if (!this.hasCommands) return toks.join('');
     const out: string[] = [];
     toks.forEach((t, k) => {

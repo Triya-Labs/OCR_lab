@@ -16,6 +16,7 @@ const page = (index: number, markdown = `p${index}`): PageResult => ({
   note: '',
   rotation: 0,
   skew: 0,
+  vertical: false,
   lines: [],
   blocks: [],
   markdown,
@@ -216,15 +217,15 @@ describe('poolPlan', () => {
     expect(poolPlan({ hardwareConcurrency: 4, crossOriginIsolated: false }).workers).toBe(4);
     expect(poolPlan({ hardwareConcurrency: 32, crossOriginIsolated: true }).workers).toBe(8);
     expect(poolPlan({ hardwareConcurrency: 1, crossOriginIsolated: true }).workers).toBe(1);
-    // 8 GB (the most browsers report): 4 GB for workers of 280 MB -> 14, capped at 8
+    // 8 GB (the most browsers report): 4 GB for workers of 340 MB -> 12, capped at 8
     expect(
       poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 8 }).workers,
     ).toBe(8);
-    // 4 GB: 2 GB -> 7 workers; and the page pixel cap is lowered
+    // 4 GB: 2 GB -> 6 workers; and the page pixel cap is lowered
     expect(
       poolPlan({ hardwareConcurrency: 16, crossOriginIsolated: true, deviceMemory: 4 }),
     ).toEqual({
-      workers: 7,
+      workers: 6,
       threadsPerWorker: 1,
       maxPagePixels: 20e6,
     });

@@ -41,7 +41,7 @@ Everything after that is served from R2 with
 BASE=https://ocr-lab.<your-subdomain>.workers.dev
 curl -sI $BASE/ | grep -i cross-origin           # COOP/COEP present
 curl -s  $BASE/packs/manifest.json | head -c 200 # pack manifest
-curl -sI $BASE/packs/indra/v3.1/det.onnx         # 200, 389948 bytes (first call pulls into R2)
+curl -sI $BASE/packs/indra/v1.1/det.onnx         # 200, 389948 bytes (first call pulls into R2)
 ```
 
 Then in a desktop Chrome or Edge: open the site, then *Make available offline* →

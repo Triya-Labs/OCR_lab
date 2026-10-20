@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import inspect
 import io
 import json
 import shutil
@@ -43,6 +44,7 @@ import pypdfium2
 import indra_ocr
 import indra_ocr.document as idoc
 import indra_ocr.line_mask as imask
+import indra_ocr.lm as ilm
 import indra_ocr.math as imath
 import indra_ocr.pipeline as ipipe
 
@@ -56,15 +58,18 @@ GOLDEN = HERE / "golden"
 # name -> (model set, options, level). "full" records every stage, "final" only the
 # CLI-equivalent page output.
 CONFIGS: dict[str, dict] = {
+    # core: the app's default install (script.onnx is there but unused: no group recognizer)
     "auto": {"models": "core", "mode": "auto", "level": "full"},
     "ocr": {"models": "core", "mode": "ocr", "level": "full"},
     "text": {"models": "core", "mode": "text", "level": "final"},
     "auto-furniture": {"models": "core", "mode": "auto", "furniture": True, "level": "final"},
-    "auto-cjk": {"models": "cjk", "mode": "auto", "level": "full"},
-    "ocr-cjk": {"models": "cjk", "mode": "ocr", "level": "full"},
+    "auto-nopass": {"models": "core", "mode": "auto", "level": "final", "no_password": True},
+    # scripts: core + cjk + rtl + world (Python's default download): script routing, group LMs
+    "auto-scripts": {"models": "scripts", "mode": "auto", "level": "full"},
+    "ocr-scripts": {"models": "scripts", "mode": "ocr", "level": "full"},
+    # math: scripts + the math pack (Python's --math download)
     "auto-math": {"models": "math", "mode": "auto", "math": True, "level": "full"},
     "ocr-math": {"models": "math", "mode": "ocr", "math": True, "level": "full"},
-    "auto-nopass": {"models": "core", "mode": "auto", "level": "final", "no_password": True},
 }
 # Pairs whose every array is stored (det maps, crops, recognizer batches), for
 # debugging the port at the tensor level. Everything else stores arrays up to SMALL.
@@ -72,8 +77,9 @@ FULL = {
     ("digital-article", "auto"),
     ("scan-article", "ocr"),
     ("digital-tables", "auto"),
-    ("scan-chinese", "auto-cjk"),
     ("scan-tiny-text", "ocr"),
+    ("scan-chinese", "auto-scripts"),
+    ("scan-arabic", "ocr-scripts"),
 }
 SMALL = 50_000  # elements
 # The detector's output map is ~2 MB per page: stored only for these pairs (the port can
@@ -105,6 +111,7 @@ class Recorder:
     def __init__(self, out: Path, full_arrays: bool, save_renders: bool, det_out: bool = False):
         self.out, self.full, self.save_renders, self.det_out = out, full_arrays, save_renders, det_out
         self.page: int | None = None
+        self.last_detect = None
         self.steps: list = []
         self.seq = 0
         self.counts: dict[str, int] = {}
@@ -112,6 +119,7 @@ class Recorder:
 
     def begin(self, index: int) -> None:
         self.page, self.steps, self.seq, self.counts, self.stored = index, [], 0, {}, {}
+        self.last_detect = None
 
     def step(self, name: str, **data) -> None:
         if self.page is not None:
@@ -157,28 +165,79 @@ def wrap_session(name: str, sess, quiet: bool = False):
         if r is not None:
             r.counts[name] = r.counts.get(name, 0) + 1
             if not quiet:
-                outs = sess.get_outputs()
+                # recognize() asks for a subset of the outputs (the LM's only with an LM)
+                onames = list(names) if names else [o.name for o in sess.get_outputs()]
                 r.step(
                     f"run:{name}",
                     inputs={kk: r.array(f"{name}-in-{kk}", v) for kk, v in feed.items()},
-                    outputs={o.name: r.array(f"{name}-out-{o.name}", v) for o, v in zip(outs, out)},
+                    outputs={o: r.array(f"{name}-out-{o}", v) for o, v in zip(onames, out)},
                 )
         return out
 
     sess.run = wrapped
 
 
+LM_NAMES: dict[int, str] = {}  # id(NgramLM) -> base | cjk | world (the run's converter)
+
+
 def instrument_sessions(ocr) -> None:
-    for name in ("det", "rec", "order", "orient", "script", "rec_cjk", "mask"):
+    for name in ("det", "rec", "order", "orient", "script", "mask"):
         s = getattr(ocr, name, None)
         if s is not None:
             wrap_session(name, s)
+    sess_names = {id(ocr.rec): "base"}
+    for g, (s, _) in ocr.groups.items():
+        wrap_session(f"rec_{g}", s)
+        sess_names[id(s)] = g
+    LM_NAMES.clear()
+    for sid, (lm, *_rest) in ocr.lms.items():
+        LM_NAMES[id(lm)] = sess_names[sid]
     m = getattr(ocr, "math", None)
     if m is not None:
         wrap_session("mathcls", m.cls)
         wrap_session("math_enc", m.enc)
         wrap_session("math_dec_init", m.init)
         wrap_session("math_dec_step", m.step, quiet=True)  # up to 320 steps per batch: counted only
+
+
+def tok(t) -> list:
+    """A token as JSON: (vocab id | char, page x[, content index])."""
+    head = t[0] if isinstance(t[0], str) else int(t[0])
+    return [head, float(t[1]), *[None if v is None else int(v) for v in t[2:]]]
+
+
+def run_json(ln) -> dict:
+    return {"bbox": [float(v) for v in ln.bbox], "text": ln.text, "quarter": int(ln.quarter), "seq": ln.seq,
+            "chars": [[c, *[float(v) for v in b]] for c, b in ln.chars]}
+
+
+def img_ref(a) -> dict:
+    return {"shape": list(a.shape), "sha256": sha256_bytes(arr_bytes(a))}
+
+
+def hook(owners, name: str, record, pre=None) -> None:
+    """Replace ``name`` on each owner (a module or class; the first one holds the
+    original) by a wrapper that calls it unchanged, then records the step.
+    record(r, out, args, ctx): args are the call's bound arguments (defaults
+    applied); ctx is pre(args), taken before the call (for functions that change
+    their inputs in place)."""
+    owners = owners if isinstance(owners, (list, tuple)) else [owners]
+    orig = getattr(owners[0], name)
+    sig = inspect.signature(orig)
+
+    def wrapped(*a, **k):
+        r = rec()
+        if r is None or r.page is None:
+            return orig(*a, **k)
+        ba = sig.bind(*a, **k)
+        ba.apply_defaults()
+        ctx = pre(ba.arguments) if pre else None
+        out = orig(*a, **k)
+        record(r, out, ba.arguments, ctx)
+        return out
+
+    for o in owners:
+        setattr(o, name, wrapped)
 
 
 _INSTALLED = False
@@ -189,124 +248,113 @@ def install_hooks() -> None:
     if _INSTALLED:
         return
     _INSTALLED = True
-
-    orig_render = idoc._render
-
-    def _render(page, scale):
-        g = orig_render(page, scale)
-        r = rec()
-        if r is not None:
-            r.step("render", scale=float(scale), shape=list(g.shape), sha256=sha256_bytes(arr_bytes(g)),
-                   **({"gray": r.array("render", g, store=True)} if r.save_renders else {}))
-        return g
-
-    idoc._render = _render
-
-    orig_rtl = idoc.read_text_layer
-
-    def read_text_layer(page, gray, scale):
-        tl = orig_rtl(page, gray, scale)
-        r = rec()
-        if r is not None:
-            r.step(
-                "textlayer",
-                trusted=tl.trusted,
-                reason=tl.reason,
-                size=[float(v) for v in tl.size],
-                stats=tl.stats,
-                runs=[
-                    {"bbox": [float(v) for v in ln.bbox], "text": ln.text,
-                     "chars": [[c, *[float(v) for v in b]] for c, b in ln.chars]}
-                    for ln in tl.lines
-                ],
-            )
-        return tl
-
-    idoc.read_text_layer = read_text_layer
-
-    orig_assign = idoc.assign_runs
-
-    def assign_runs(runs, boxes, k):
-        toks, lost = orig_assign(runs, boxes, k)
-        r = rec()
-        if r is not None:
-            r.step("assign_runs", k=float(k), lost=lost,
-                   tokens=[[[t[0], float(t[1]), t[2]] for t in line] for line in toks])
-        return toks, lost
-
-    idoc.assign_runs = assign_runs
-
-    orig_skew = ipipe.estimate_skew
-
-    def estimate_skew(gray, side=800):
-        a = orig_skew(gray, side)
-        r = rec()
-        if r is not None:
-            r.step("estimate_skew", angle=float(a))
-        return a
-
-    ipipe.estimate_skew = estimate_skew
-
-    orig_crop = imask.crop_lines
-
-    def crop_lines(gray, boxes, height, sess=None):
-        crops = orig_crop(gray, boxes, height, sess)
-        r = rec()
-        if r is not None:
-            r.step("crop_lines", height=int(height), boxes=[box_list(b[:4]) for b in boxes],
-                   # The pixels themselves are in the recognizer's input batches (run:rec).
-                   crops=[{"width": int(c.shape[1]), "sha256": sha256_bytes(arr_bytes(c))} for c in crops])
-        return crops
-
-    imask.crop_lines = crop_lines
-    ipipe.crop_lines = crop_lines
-    imath.crop_lines = crop_lines
-
     O = ipipe.OrtOCR
 
-    def wrap_method(name, record):
-        orig = getattr(O, name)
+    # ---- document.py: renders, the text layer and its decisions ----
+    hook(idoc, "_render", lambda r, g, a, _: r.step(
+        "render", scale=float(a["scale"]), rotation=int(a["page"].get_rotation()), shape=list(g.shape),
+        sha256=sha256_bytes(arr_bytes(g)), **({"gray": r.array("render", g, store=True)} if r.save_renders else {})))
 
-        def m(self, *a, **k):
-            out = orig(self, *a, **k)
-            r = rec()
-            if r is not None:
-                record(r, out, *a, **k)
-            return out
+    def rec_textlayer(r, tl, a, _):
+        r.step("textlayer", turn=int(a["turn"]), frame=a["frame"], gray=img_ref(a["gray"]), trusted=tl.trusted,
+               reason=tl.reason, size=[float(v) for v in tl.size],
+               stats=json.loads(json.dumps(tl.stats)),  # a copy: document.py adds keys later
+               runs=[run_json(ln) for ln in tl.lines], rotated=[run_json(ln) for ln in tl.rotated])
 
-        setattr(O, name, m)
+    hook(idoc, "read_text_layer", rec_textlayer)
+    hook(idoc, "page_turn", lambda r, k, a, _: r.step(
+        "page_turn", k=int(k), quarters=list(a["stats"].get("quarters", [])), chars=a["stats"].get("chars", 0)))
+    hook(idoc, "vertical_layout", lambda r, v, a, _: r.step(
+        "vertical_layout", vertical=bool(v), steps=list(a["stats"].get("steps", []))))
+    hook(idoc, "readable", lambda r, v, a, _: r.step(
+        "readable", readable=bool(v), letters=sum(c.isalpha() for ln in a["runs"] for c in ln.text)))
+    hook(idoc, "assign_runs", lambda r, out, a, _: r.step(
+        "assign_runs", k=float(a["k"]), lost=out[1], tokens=[[tok(t) for t in line] for line in out[0]]))
+    hook(idoc, "layer_agrees", lambda r, v, a, _: r.step("layer_agrees", agree=[bool(x) for x in a["agree"]],
+                                                         verdict=bool(v)))
 
-    wrap_method("orientation", lambda r, out, gray: r.step("orientation", k=int(out), shape=list(gray.shape)))
-    wrap_method(
-        "upright",
-        lambda r, out, gray, turn=True: r.step(
-            "upright", turn=bool(turn), k=int(out[1]), skew=float(out[2]), shape=list(out[0].shape),
-            sha256=sha256_bytes(arr_bytes(out[0]))),
-    )
-    wrap_method(
-        "_detect_at",
-        lambda r, out, gray, long_side: r.step("detect_at", long_side=int(long_side), scale=float(out[1]),
-                                               boxes=[box_list(b) for b in out[0]]),
-    )
-    wrap_method("detect", lambda r, out, gray: r.step("detect", shape=list(gray.shape), boxes=[box_list(b) for b in out]))
-    wrap_method("hanzi_lines", lambda r, out, crops, batch=64: r.step("hanzi_lines", flags=[bool(x) for x in out]))
-    wrap_method(
-        "recognize",
-        lambda r, out, gray, boxes, batch=64: r.step(
-            "recognize",
-            boxes=[box_list(b[:4]) for b in boxes],
-            lines=[{"text": t, "conf": float(c), "tokens": [[tk[0], float(tk[1])] for tk in toks]} for t, c, toks in out],
-        ),
-    )
-    wrap_method(
-        "gutter_cuts",
-        lambda r, out, boxes, rec_: r.step("gutter_cuts", cuts=[[float(x) for x in c] for c in out]),
-    )
+    # ---- pipeline.py: page geometry ----
+    hook(ipipe, "preview", lambda r, g, a, _: r.step(
+        "preview", side=int(a["side"]), input_shape=list(a["gray"].shape), **img_ref(g)))
+    hook(ipipe, "estimate_skew", lambda r, ang, a, _: r.step(
+        "estimate_skew", side=int(a["side"]), input=img_ref(a["gray"]), angle=float(ang)))
+    hook(O, "orientation_probs", lambda r, p, a, _: r.step(
+        "orientation_probs", input=img_ref(a["gray"]), p=None if p is None else [f32(v) for v in p]))
+    hook(O, "orientation", lambda r, k, a, _: r.step("orientation", k=int(k), shape=list(a["gray"].shape)))
+    hook(O, "upright", lambda r, out, a, _: r.step(  # not called by 1.1.2's own paths; kept for completeness
+        "upright", turn=bool(a["turn"]), k=int(out[1]), skew=float(out[2]), **img_ref(out[0])))
+    hook(O, "_turn", lambda r, out, a, _: r.step(
+        "turn", k=int(a["k"]), angle_in=float(a["a"]), preview=a["small"] is not None, input_shape=list(a["gray"].shape),
+        skew=float(out[2]), **img_ref(out[0])))
 
-    def rec_order(r, out, boxes, texts, wh):
+    # ---- detection ----
+    def rec_detect(r, out, a, _):
+        r.last_detect = np.array(out, copy=True)
+        r.step("detect", shape=list(a["gray"].shape), boxes=[box_list(b) for b in out])
+
+    hook(O, "_detect_at", lambda r, out, a, _: r.step(
+        "detect_at", long_side=int(a["long_side"]), scale=float(out[1]), boxes=[box_list(b) for b in out[0]]))
+    hook(O, "detect", rec_detect)
+    hook(O, "detect_all", lambda r, out, a, _: r.step("detect_all", pictures=[box_list(b) for b in out[1]]))
+    hook(ipipe, "picture_boxes", lambda r, out, a, _: r.step(
+        "picture_boxes", scale=float(a["s"]), page_hw=[int(v) for v in a["page_hw"]], boxes=[box_list(b) for b in out]))
+
+    # ---- line crops and routing ----
+    hook([imask, ipipe], "line_darkness", lambda r, d, a, _: r.step(
+        "line_darkness", boxes=[box_list(b[:4]) for b in a["boxes"]], dark=[bool(x) for x in d]))
+    hook([imask, ipipe, imath], "crop_lines", lambda r, crops, a, _: r.step(
+        "crop_lines", height=int(a["height"]), window=int(a["window"]), masked=a["sess"] is not None,
+        dark=None if a["dark"] is None else [bool(x) for x in a["dark"]],
+        boxes=[box_list(b[:4]) for b in a["boxes"]],
+        # The pixels themselves are in the recognizer's input batches (run:rec).
+        crops=[{"width": int(c.shape[1]), "height": int(c.shape[0]), "sha256": sha256_bytes(arr_bytes(c))}
+               for c in crops]))
+    hook(O, "line_groups", lambda r, out, a, _: r.step(
+        "line_groups", groups=list(out[0]), sure=[bool(x) for x in out[1]]))
+
+    def rec_box_groups(r, out, a, _):
+        boxes = np.asarray(a["boxes"])
+        det = getattr(r, "last_detect", None)
+        pick = []
+        for b in boxes:  # rows of the page's detected boxes (document._text_page: boxes[pick])
+            hit = np.flatnonzero((det == b).all(1)) if det is not None and len(det) else []
+            pick.append(int(hit[0]) if len(hit) else None)
+        r.step("box_groups", pick=pick, boxes=[box_list(b[:4]) for b in boxes], groups=list(out[0]),
+               sure=[bool(x) for x in out[1]])
+
+    hook(O, "box_groups", rec_box_groups)
+
+    # ---- recognition ----
+    hook(O, "recognize", lambda r, out, a, _: r.step(
+        "recognize", vertical=bool(a["vertical"]), boxes=[box_list(b[:4]) for b in a["boxes"]],
+        lines=[{"text": t, "conf": float(c), "tokens": [tok(t_) for t_ in toks]} for t, c, toks in out]))
+    hook(ilm, "beam_search", lambda r, out, a, _: r.step(
+        "beam_search", lm=LM_NAMES.get(id(a["lm"]), "?"), alpha=float(a["alpha"]), beta=float(a["beta"]),
+        beam=int(a["beam"]), blank_skip=float(a["blank_skip"]), cand_floor=float(a["cand_floor"]),
+        blank=r.array("lm-blank", a["blank"], store=True), topv=r.array("lm-topv", a["topv"], store=True),
+        topi=r.array("lm-topi", a["topi"], store=True),
+        ids=[int(i) for i in out[0]], steps=[int(t) for t in out[1]]))
+
+    # ---- assembly: lines, order, layout ----
+    hook(O, "gutter_cuts", lambda r, out, a, _: r.step("gutter_cuts", cuts=[[float(x) for x in c] for c in out]))
+
+    def lines_json(boxes, rec_) -> dict:
+        return {"boxes": [box_list(b[:4]) for b in boxes], "texts": [x[0] for x in rec_],
+                "conf": [float(x[1]) for x in rec_], "tokens": [[tok(t) for t in x[2]] for x in rec_]}
+
+    hook(ipipe, "tidy_lines",
+         lambda r, out, a, before: r.step("tidy_lines", rtl=bool(a["rtl"]),
+                                          space=None if a["space"] is None else int(a["space"]),
+                                          input=before, output=lines_json(*out)),
+         pre=lambda a: lines_json(np.array(a["boxes"], copy=True), a["rec"]))  # tidy_lines changes boxes in place
+    hook(ipipe, "xycut_blocks", lambda r, out, a, _: r.step(
+        "xycut_blocks", boxes=[box_list(b[:4]) for b in a["boxes"]], min_gap=float(a["min_gap"]),
+        blocks=[[int(i) for i in b] for b in out]))
+
+    def rec_order(r, out, a, _):
         order, layout, logits = out
-        d = {"boxes": [box_list(b[:4]) for b in boxes], "texts": list(texts), "wh": [int(v) for v in wh],
-             "order": [int(i) for i in order]}
+        d = {"boxes": [box_list(b[:4]) for b in a["boxes"]], "texts": list(a["texts"]),
+             "wh": [int(v) for v in a["wh"]], "order": [int(i) for i in order]}
         if logits is not None:
             d["a"] = r.array("order-a", logits)
         if layout is not None:
@@ -316,27 +364,17 @@ def install_hooks() -> None:
                 d["tab"] = r.array("order-tab", layout[2])
         r.step("reading_order", **d)
 
-    wrap_method("reading_order", rec_order)
+    hook(O, "reading_order", rec_order)
+    hook(O, "assemble", lambda r, page, a, _: r.step(
+        "assemble", wh=[int(v) for v in a["wh"]], vertical=bool(a["vertical"]),
+        page_rtl=bool(a["self"]._page_rtl), lines_in=len(a["boxes"]), lines_out=len(page.lines),
+        pictures=None if a["pictures"] is None else [box_list(b) for b in a["pictures"]], note=page.note))
 
+    # ---- math ----
     M = imath.MathReader
-    of, orr = M.flags, M.read
-
-    def flags(self, crops, batch=64):
-        out = of(self, crops, batch)
-        r = rec()
-        if r is not None:
-            r.step("math_flags", flags=[bool(x) for x in out])
-        return out
-
-    def read(self, gray, boxes, batch=64):
-        out = orr(self, gray, boxes, batch)
-        r = rec()
-        if r is not None:
-            r.step("math_read", boxes=[box_list(b[:4]) for b in boxes],
-                   lines=[{"text": t, "conf": float(c)} for t, c in out])
-        return out
-
-    M.flags, M.read = flags, read
+    hook(M, "flags", lambda r, out, a, _: r.step("math_flags", flags=[bool(x) for x in out]))
+    hook(M, "read", lambda r, out, a, _: r.step(
+        "math_read", boxes=[box_list(b[:4]) for b in a["boxes"]], lines=[{"text": t, "conf": float(c)} for t, c in out]))
 
     # Page boundaries.
     C = idoc.Converter
@@ -358,6 +396,7 @@ def final_page(i: int, page) -> dict:
         "source": page.source,
         "rotation": page.rotation,
         "skew": page.skew,
+        "vertical": page.vertical,
         "note": page.note,
         "lines": [asdict(ln) for ln in page.lines],
         "markdown": page.markdown,
@@ -433,7 +472,7 @@ def generate(dest: Path, only: list[str] | None, save_renders: bool) -> None:
             i = int(page_file.stem.split("-")[1])
             for st in json.loads(page_file.read_text()).get("steps", []):
                 if st["step"] == "render":
-                    scales.setdefault(i, set()).add(st["scale"])
+                    scales.setdefault(i, set()).add((st["scale"], st["rotation"]))
         dump_pdfium(fx, FIXTURES, dest / "_pdfium" / fx["name"], Recorder, scales)
     if not only:
         from imgops_vectors import generate as imgops_vectors

@@ -4,14 +4,26 @@
 // The diagnostics report (Settings) describes that run without its content.
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { controlledBySW, CORE, FIXTURES, goldenFinal, installPacks, openPdf } from './helpers';
+import {
+  CJK,
+  controlledBySW,
+  CORE,
+  FIXTURES,
+  goldenFinal,
+  installPacks,
+  MATH,
+  openPdf,
+  RTL,
+  WORLD,
+} from './helpers';
 
 test('the Math option reads math lines as LaTeX', async ({ page }) => {
   test.setTimeout(240_000);
   await controlledBySW(page);
   const math = page.getByLabel('Math', { exact: true });
   await expect(math).toBeDisabled();
-  await installPacks(page, [...CORE, 'indra-math@v3.1']);
+  // The reference config auto-math is indra-ocr's --math download: every script pack and math.
+  await installPacks(page, [...CORE, CJK, RTL, WORLD, MATH]);
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(math).toBeEnabled();
   await math.check();
@@ -23,7 +35,7 @@ test('the Math option reads math lines as LaTeX', async ({ page }) => {
   });
   await page.getByRole('tab', { name: 'Markdown' }).click();
   const want = goldenFinal('math', 'auto-math', 0).markdown!;
-  expect(want).toContain('$\\boldsymbol');
+  expect(want).toMatch(/\$[^$\n]+\$/);
   await expect(page.getByTestId('result-md-0')).toHaveText(want, { useInnerText: false });
 
   // The diagnostics report describes the run without its content.
@@ -31,6 +43,8 @@ test('the Math option reads math lines as LaTeX', async ({ page }) => {
   await page.getByText('Show the report').click();
   const report = JSON.parse((await page.getByTestId('diagnostics').textContent())!);
   expect(report.lastRun.options.math).toBe(true);
+  expect(report.lastRun.options.scripts).toEqual(['cjk', 'rtl', 'world']);
+  expect(report.scripts).toEqual(['cjk', 'rtl', 'world']);
   expect(report.lastRun.pages).toHaveLength(1);
   expect(JSON.stringify(report)).not.toContain('math.pdf');
   expect(JSON.stringify(report)).not.toContain('Transport model');

@@ -88,6 +88,14 @@ export function renderMarkdown(src: string): string {
       continue;
     }
     flushTable();
+    // A picture region (indra-ocr 1.1: `![](picture-<k>)`): a placeholder, no image is loaded.
+    const pic = /^!\[[^\]]*\]\(([^()\s]+)\)$/.exec(l.trim());
+    if (pic) {
+      flushPara();
+      flushList();
+      out.push(`<figure class="pic">Picture · ${escapeHtml(pic[1]!)}</figure>`);
+      continue;
+    }
     const h = /^(#{1,6})\s+(.*)$/.exec(l);
     if (h) {
       flushPara();

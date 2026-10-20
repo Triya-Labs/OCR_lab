@@ -1,6 +1,7 @@
-# Python → TypeScript port map (indra-ocr 0.3.1)
+# Python → TypeScript port map (indra-ocr 1.1.2)
 
-The source of truth is `indra-ocr==0.3.1`
+The source of truth is `indra-ocr==1.1.2` with models v1.1.0 (S11; S1–S10
+ported 0.3.1 with models v3.1, see `06-indra-1.1-upgrade.md` for what changed)
 (<https://github.com/datalab-to/indra>, Apache-2.0). Every TS file in
 `packages/indra-ts/src` starts with a header naming the Python file and the
 commit it was ported from, plus "Modified from the original" (Apache-2.0 §4b).
@@ -10,19 +11,21 @@ commit it was ported from, plus "Modified from the original" (Apache-2.0 §4b).
 | Python module | Lines | What we port | What we skip | TS module | Stage |
 |---|---|---|---|---|---|
 | `det_post.py` | 155 | `page_to_input`, `decode` | `encode_targets` (training) | `det_post.ts` | 4 |
-| `rec_preproc.py` | 97 | `crop_line`, `pad_batch`, `width_batches`, constants | — | `rec_preproc.ts` | 4 |
-| `line_mask.py` | 129 | `crop_lines` without mask | CenterMask path (`mask.onnx` is not shipped in v3.1); add behind a flag if it appears | `rec_preproc.ts` | 4 |
-| `vocab.py` | 289 | `Vocab.from_json`, `decode`, `index`, `chars` | label building/encoding (training), `indic_*` (training eval) | `vocab.ts` | 4 |
-| `pipeline.py` | 604 | `estimate_skew`, `rotate_page`, `unrotate_box`, `orient_input`, `OrtOCR` (detect + adaptive, recognize + script routing, gutter_cuts, split_line, reading_order, orientation, upright, `__call__`, assemble), `MIN_CONF`, gap constants | `load_pages` file I/O, `read_images` (replaced by browser image decode) | `pipeline.ts` | 4 |
-| `order_post.py` | 307 | `line_features`, `decode_order`, `order_top_down`, `order_xycut`, `_cluster`, `decode_blocks_order`, `BLOCK_CLASSES` | `kendall_tau`, `successor_acc`, `label_order` (eval/training) | `order_post.ts` | 4 |
-| `layout_post.py` | 385 | all: `join_lines`, `split_blocks`, `_rows`, `_merge_wrapped`, `table_html`, `heads_plausible`, `table_html_heads`, `page_blocks`, `page_markdown`, `balance_math` | — | `layout_post.ts` | 4 |
-| `textlayer.py` | 253 | all: `bad_char_count`, `_device_affine`, `extract_runs`, `invisible_text_frac`, `no_ink_frac`, `read_text_layer`, `order_backtracks`, `pdf_order_coherent` | — | `textlayer.ts` (uses `packages/pdfium`) | 5 |
-| `document.py` | 291 | `readable`, `right_to_left`, `assign_runs`, `Converter` (`page_scale`, `pdf_page`, `_text_page`, `_read_math`, `convert`, `_safe`) | — | `document.ts` | 5 |
+| `rec_preproc.py` | 145 | `crop_line` (tall window, light-on-dark), `is_dark_line`, `_percentiles`, `pad_batch`, `width_batches`, constants | — | `rec_preproc.ts` | 4 |
+| `line_mask.py` | 153 | `crop_lines` without mask (window, dark), `line_darkness` | CenterMask path (`mask.onnx` is not shipped in v1.1.0); add behind a flag if it appears | `rec_preproc.ts` | 4 |
+| `vocab.py` | 292 | `Vocab.from_json`, `decode` (NFC for jamo vocabularies), `index`, `chars` | label building/encoding (training), `indic_*` (training eval) | `vocab.ts` | 4 |
+| `pipeline.py` | 1031 | `estimate_skew` (±45°), `preview`, `picture_boxes`, `rotate_page`, `unrotate_box`, `orient_input`, `OrtOCR` (detect + adaptive, `detect_all`, recognize with script routing to four recognizers and LM beam search, `line_groups`, `box_groups`, gutter_cuts, split_line, reading_order, orientation (VERTICAL), upright, `_turn`, `_read`, `__call__`, assemble with RTL mirroring and the vertical XY-cut), `tidy_lines`, `MIN_CONF`, gap constants | `load_pages` file I/O, `read_images` (replaced by browser image decode) | `pipeline.ts` | 4 |
+| `order_post.py` | 352 | `line_features` (`display_len`), `decode_order`, `order_top_down`, `order_xycut`, `xycut_blocks`, `_cluster`, `decode_blocks_order`, `BLOCK_CLASSES` | `kendall_tau`, `successor_acc`, `label_order` (eval/training) | `order_post.ts` | 4 |
+| `layout_post.py` | 381 | all: `join_lines`, `split_blocks`, `_rows`, `_merge_wrapped`, `table_html`, `heads_plausible`, `table_html_heads`, `page_blocks`, `page_markdown` (pictures), `_block_part` | — | `layout_post.ts` | 4 |
+| `textlayer.py` | 363 | all: `bad_char_count`, `_device_affine`, `code_point`, `_quarter`, `_turn_frame`, `extract_runs` (turn, frame), `vertical_layout`, `page_turn`, `visual_rtl_frac`, `invisible_text_frac`, `no_ink_frac`, `read_text_layer` | — | `textlayer.ts` (uses `packages/pdfium`) | 5 |
+| `document.py` | 426 | `readable` (every group vocab, Hangul by jamo), `right_to_left`, `latin_share`, `layer_agrees`, `_covered`, `assign_runs`, `Converter` (`page_scale`, `pdf_page` with sideways and vertical layers, `_text_page` with the legacy-font check and sideways runs, `_read_math`, `convert`, `_safe`) | — | `document.ts` | 5 |
+| `rtl.py` | 162 | `is_rtl`, `has_rtl`, `rtl_base`, `clusters`, `flip` | `normalize`, `visual_label`, `label_from_visual`, `brackets_as_shapes` (training labels) | `rtl.ts` | 11 |
+| `lm.py` | 254 | `NgramLM` (from the `.npz` bytes), `logp`, `logp_keys`, `max_logp`, `beam_search` | — | `lm.ts` | 11 |
 | `math.py` | 145 | `MathReader` (flags, read with KV-cache loop, early stop), `detokenize` | — | `math.ts` | 9 |
 | `parallel.py` | 210 | — (replaced by the worker pool) | process pool | `apps/web/src/runtime/pool.ts` | 6 |
 | `cli.py`, `viewer.py` | 824 | — (replaced by the PWA UI) | | | 7 |
 
-That is about **2,300 Python lines → about 3,000 TS lines**, plus the image ops
+That is about **3,900 Python lines → about 4,400 TS lines** (1.1.2), plus the image ops
 below.
 
 ## 2. OpenCV / numpy replacements (`imgops.ts`)
@@ -96,10 +99,9 @@ is in `tools/reference/README.md`.
 Parity first: these are reproduced, not fixed. Fixes can come later as opt-in
 lab options, measured against the golden data.
 
-1. **Character angle sign** (`textlayer.extract_runs`): PDFium's char angle is
-   clockwise, and the upright test reads it as counter-clockwise. Pages with
-   `/Rotate 90/270` and content drawn to read upright are OCR'd instead of read
-   from the text layer.
+1. ~~**Character angle sign**~~ (`textlayer.extract_runs`): fixed upstream in
+   1.1 (the `F L F` conjugation in `extract_runs`); `digital-rotated` p0 is now
+   read from its text layer.
 2. **`table_heads` is off** in `indra_ocr.load()`, so the table re-split and
    second order pass never run. Port them behind a flag that defaults to off.
 3. **No PDFium form environment**: AcroForm widgets are not drawn.
@@ -210,3 +212,36 @@ That took reproducing numpy's dtype rules, not just its formulas:
   `PdfOpener` in `textlayer.ts` / `document.ts`) that `packages/pdfium`
   satisfies, so `packages/indra-ts` depends on neither PDFium nor onnxruntime.
 
+## 9. Findings (S11): indra-ocr 1.1.2
+
+- **exp/log.** The LM beam search and `_lse` use Python's `math.exp` /
+  `math.log` (glibc). V8's `Math.exp` / `Math.log` differ in the last bit on
+  ~10% / ~6% of inputs, enough to flip close beams. `pymath.pyExp` / `pyLog`
+  port glibc 2.39's `__exp_fma` / `__log_fma` with an exact float64 FMA:
+  bit-exact on ~820k inputs.
+- **LM keys** are uint64 (history length tag in the top 3 bits, `bits` per
+  token). The per-length tables concatenate already sorted. Beam search is
+  exact (ids and emit steps) on every golden `beam_search` record and on 89
+  recorded lines over the base, cjk and world LMs.
+- **Deskew** searches ±45° on a uint8 thumbnail with a constant-border warp
+  (bit-exact against cv2). The refine starts are a Python `set` of floats:
+  CPython's iteration order is reproduced. `np.arange` is `start + i * step`
+  (values like -1.1e-16), never an accumulated sum.
+- `crop_line`'s tall-window padding is `(window * 1.4 - 1) / 2`, which is
+  0.19999999999999996 for window 1, not 0.2.
+- `tidy_lines` changes `boxes` in place; on a right-to-left page a marker joins
+  as text only.
+- **Lab extra, no effect on output:** `Page.unroutedGroups` counts lines whose
+  script group has no recognizer loaded (script.onnx runs even with no group
+  pack, unlike Python; `scriptStats: false` turns it off for replays).
+- **PDFium WASM vs pypdfium2:** characters above U+FFFF come back as two UTF-16
+  units with the same box in both. In a visual-order RTL layer (`/ActualText`),
+  neutral punctuation next to an RTL word lands on the other side of the word in
+  WASM, so the fixture avoids it; a real visual-order Arabic PDF read from its
+  text layer can differ in punctuation placement (it is untrusted and OCR'd when
+  the RTL pack is loaded). A text object holding only a space has a zero box in
+  pypdfium2 and a ~3 pt box in WASM (no output effect).
+- **Model behaviour:** the vertical Japanese scan is detected as VERTICAL
+  (p = 0.999) but rec_cjk reads its turned columns under `MIN_CONF`, so they come
+  back empty in Python too; vertical text layers read fine. The legacy-font
+  check needs a group recognizer (with core only, every line routes to base).

@@ -6,7 +6,7 @@
 // so every format says what the markdown says.
 
 import type { PageResult } from '@ocr-lab/engine-api';
-import { isListItem } from '@ocr-lab/indra-ts';
+import { hasRtl, isListItem } from '@ocr-lab/indra-ts';
 import { pageSizePt, type ExportDoc } from './doc';
 import { escapeHtml, parseTable, tableHtml } from './tables';
 
@@ -22,6 +22,9 @@ export const BLOCK_TYPES: Record<string, string> = {
   Footnote: 'Footnote',
   'Table-Of-Contents': 'TableOfContents',
   Form: 'Form',
+  // A figure region (indra-ocr 1.1 with a det.onnx that has a picture channel):
+  // no lines, empty text, `![](picture-<k>)` in the page markdown.
+  Picture: 'Picture',
 };
 
 /** Indra has one heading class, written as `##`: heading level 2 (marker keys hierarchies by level). */
@@ -111,10 +114,24 @@ function listItems(p: PageResult, k: number): { lines: number[]; text: string }[
   return texts.map((t, i) => ({ lines: groups[i]!, text: stripBullet(t) }));
 }
 
+/**
+ * The name a Picture block has in the page markdown (`![](picture-<k>)`, k
+ * counting the page's pictures in reading order).
+ */
+export function pictureName(p: PageResult, k: number): string {
+  const m = /^!\[[^\]]*\]\(([^)\s]+)\)$/.exec(p.blocks[k]!.markdown.trim());
+  if (m) return m[1]!;
+  return `picture-${p.blocks.slice(0, k).filter((b) => b.label === 'Picture').length}`;
+}
+
 /** A leaf block's HTML (marker's tags; `<p block-type="…">` for paragraphs). */
 function leafHtml(p: PageResult, k: number, type: string): string {
   const b = p.blocks[k]!;
   const md = b.markdown;
+  // marker writes a picture as an image of the region; the lab has no pixels to
+  // export, so the image is named as in the markdown.
+  if (type === 'Picture')
+    return `<p block-type="Picture"><img src="${escapeHtml(pictureName(p, k))}" alt="" /></p>`;
   if (!md) return ''; // dropped furniture (marker: ignore_for_output)
   switch (type) {
     case 'SectionHeader':
@@ -335,6 +352,15 @@ export function datalabMarkdown(doc: ExportDoc, opts: DatalabOptions = {}): stri
   return out.endsWith(PAGE_SEPARATOR) ? out + '\n\n' : out;
 }
 
+/**
+ * A block with right-to-left text gets dir="auto" on its outermost tag, so a
+ * browser lays out each Arabic or Hebrew paragraph right to left (the text is
+ * stored in logical order). Other blocks keep marker's exact HTML.
+ */
+function withDirAuto(html: string): string {
+  return html && hasRtl(html) ? html.replace(/^<([a-z0-9]+)/, '<$1 dir="auto"') : html;
+}
+
 const STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;color:#1b1f2a}
 .page{border-top:1px solid #d5d9e4;padding-top:1rem;margin-top:1rem}
 table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #b9bfcc;padding:.25rem .5rem;text-align:left}
@@ -349,7 +375,7 @@ export function documentHtml(doc: ExportDoc, opts: DatalabOptions = {}): string 
   const tree = documentJson(doc, { ...opts, lines: false });
   const pages = tree.children.map((page, i) => {
     const body = (page.children ?? [])
-      .map((b) => assembleHtml(b, opts.blockIds))
+      .map((b) => withDirAuto(assembleHtml(b, opts.blockIds)))
       .filter(Boolean)
       .join('\n');
     const idAttr = opts.blockIds ? ` data-block-id="${page.id}"` : '';

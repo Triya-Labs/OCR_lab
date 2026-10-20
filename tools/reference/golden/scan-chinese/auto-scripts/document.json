@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-chinese",
+ "config": "auto-scripts",
+ "options": {
+  "models": "scripts",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "aaf07d1dbab7af1c165178a67d123326092e07a9590b541544828d852d552f34",
+ "pages": 1
+}

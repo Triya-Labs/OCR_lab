@@ -24,7 +24,9 @@ interface Props {
  * One page with the OCR overlays. Indra reports boxes on the page as it read it:
  * turned upright (`rotation` degrees clockwise) and at `renderScale` pixels per
  * point, so the page is drawn turned the same way and the overlay is an SVG in
- * those pixel units.
+ * those pixel units. A vertical page (columns of Chinese or Japanese) has
+ * rotation 0 and its boxes on the page as it is: each line box is a column.
+ * Picture blocks (figure regions, no text) are drawn dashed.
  */
 export function PageView({
   index,
@@ -104,6 +106,7 @@ export function PageView({
         aria-label={`Page ${index + 1}`}
         data-render-ms={ms ?? undefined}
         data-rotation={turn}
+        data-vertical={r?.vertical ? 'true' : undefined}
         style={{ width: cssWidth, aspectRatio: `${wPt} / ${hPt}` }}
       />
       {r && (
@@ -122,14 +125,18 @@ export function PageView({
               return (
                 <g
                   key={`b${k}`}
-                  className={k === selected ? 'ov-block on' : 'ov-block'}
+                  className={
+                    'ov-block' +
+                    (b.label === 'Picture' ? ' picture' : '') +
+                    (k === selected ? ' on' : '')
+                  }
                   data-block={k}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelect(k === selected ? null : k);
                   }}
                 >
-                  <title>{`${b.label}: ${b.text.slice(0, 200)}`}</title>
+                  <title>{b.text ? `${b.label}: ${b.text.slice(0, 200)}` : b.label}</title>
                   <rect
                     x={x0 - 3}
                     y={y0 - 3}

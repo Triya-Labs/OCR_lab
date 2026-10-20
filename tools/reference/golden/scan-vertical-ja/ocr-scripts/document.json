@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-vertical-ja",
+ "config": "ocr-scripts",
+ "options": {
+  "models": "scripts",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "22a8ff00cc9387808b2aae46e38cb7b11b1078bb4da0ae0aa38d3dfabc531f19",
+ "pages": 1
+}

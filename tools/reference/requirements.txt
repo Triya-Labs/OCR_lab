@@ -1,8 +1,8 @@
 # Reference oracle: the pinned Python Indra OCR that the TypeScript port must match.
-# indra-ocr 0.3.1 is the package under test (models v3.1); everything else is pinned
+# indra-ocr 1.1.2 is the package under test (models v1.1.0); everything else is pinned
 # to releases at least two weeks old. Changing any line requires regenerating the
 # golden data (see README.md).
-indra-ocr==0.3.1
+indra-ocr==1.1.2
 onnxruntime==1.30.0
 numpy==2.5.3
 opencv-python-headless==5.0.0.93

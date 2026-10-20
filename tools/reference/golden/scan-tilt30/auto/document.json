@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-tilt30",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "7f1a6bffc881d58e0f761e52ed20d6e8d2e673f13d6caa0321f1c400f7603d9b",
+ "pages": 1
+}

@@ -5,6 +5,7 @@
 
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { pageJson, pageText, type PageResult } from '@ocr-lab/engine-api';
+import { rtlBase } from '@ocr-lab/indra-ts';
 import { baseName, type ExportDoc } from './doc';
 import { blockType, datalabMarkdown, documentChunks, documentHtml, documentJson } from './datalab';
 import { csv, documentTables, parseTable, tableGrid, type DocTable, type Table } from './tables';
@@ -173,8 +174,18 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const run = (text: string, props = '') =>
   `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${xmlText(text)}</w:t></w:r>`;
 
-const para = (text: string, style?: string, extra = '') =>
-  `<w:p>${style || extra ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${extra}</w:pPr>` : ''}${text ? run(text) : ''}</w:p>`;
+/**
+ * A paragraph. One that reads right to left (more Arabic or Hebrew letters than
+ * left-to-right ones: indra-ocr's rtl_base) is a bidi paragraph, laid out and
+ * aligned from the right; its text stays in logical order, as Word stores it.
+ */
+const para = (text: string, style?: string, extra = '') => {
+  const pPr =
+    (style ? `<w:pStyle w:val="${style}"/>` : '') +
+    extra +
+    (text && rtlBase(text) ? '<w:bidi/>' : '');
+  return `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${text ? run(text) : ''}</w:p>`;
+};
 
 const BULLET = /^[•●○◦■▪▫–—\-*·→]\s+/u;
 
@@ -186,7 +197,7 @@ function docxTable(t: Table): string {
     const cells = r.map(
       (c) =>
         `<w:tc><w:tcPr><w:tcW w:w="${colW * c.colspan}" w:type="dxa"/>${c.colspan > 1 ? `<w:gridSpan w:val="${c.colspan}"/>` : ''}</w:tcPr>` +
-        `<w:p>${c.text ? run(c.text, header ? '<w:b/>' : '') : ''}</w:p></w:tc>`,
+        `<w:p>${c.text && rtlBase(c.text) ? '<w:pPr><w:bidi/></w:pPr>' : ''}${c.text ? run(c.text, header ? '<w:b/>' : '') : ''}</w:p></w:tc>`,
     );
     const missing = width - r.reduce((n, c) => n + c.colspan, 0);
     for (let i = 0; i < missing; i++)
@@ -208,6 +219,8 @@ function docxPage(p: PageResult): string[] {
     const md = b.markdown;
     if (!md) return; // dropped furniture
     switch (blockType(p, k)) {
+      case 'Picture':
+        break; // a figure region: no text, and the lab exports no image
       case 'SectionHeader':
         out.push(para(md.replace(/^#+ /, ''), 'Heading2'));
         break;

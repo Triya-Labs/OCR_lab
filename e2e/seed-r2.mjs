@@ -34,8 +34,9 @@ if (process.env.E2E_NETWORK) {
   process.exit(0);
 }
 const manifest = JSON.parse(readFileSync(join(ROOT, 'packages/packs/src/packs.json'), 'utf8'));
-// The packs the browser tests install.
-const SEED = new Set(['indra-core@v3.1', 'indra-cjk@v3.1', 'indra-math@v3.1']);
+// The packs the browser tests install: every Indra pack (core, the three script
+// packs with their .npz language models, math).
+const SEED = new Set(manifest.packs.filter((p) => p.id.startsWith('indra-')).map((p) => p.id));
 const seeded = existsSync(MARK) ? JSON.parse(readFileSync(MARK, 'utf8')) : {};
 let n = 0;
 for (const pack of manifest.packs) {

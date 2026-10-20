@@ -28,6 +28,18 @@
     "CJK": {
       "file": "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
       "sha256": "79c18ebe7b811951e8311bad7103ebeae8c337ed9988ea69e8a78a66cfe029b9"
+    },
+    "JP": {
+      "file": "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+      "sha256": "503af4a8b84d1079b8e2e358dc7f7a7fb8cb7a1f212f35eaef6782dbfc75a55e"
+    },
+    "Legacy": {
+      "file": "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf",
+      "sha256": "f078f2ac5d38addc71e2c123d86584341360b5bf27bc1cf238574ebe4f5a0f4d"
+    },
+    "Thai": {
+      "file": "/usr/share/fonts/opentype/tlwg/Loma.otf",
+      "sha256": "e14126fe603116a6da8fb54822e8521589983d17d78cae489e98faed4b2f4cd2"
     }
   },
   "fixtures": [
@@ -94,9 +106,9 @@
     {
       "name": "digital-rotated",
       "covers": [
-        "/Rotate 90 with compensating content (device affine)",
-        "landscape page",
-        "sideways text: chars not upright, OCR'd, orientation not confident (no lines)"
+        "p0: /Rotate 90 with compensating content (device affine), read from its layer",
+        "p1: landscape page",
+        "p2: text drawn outside its media box: page_turn counts it, no visible run, OCR finds nothing"
       ],
       "configs": [
         "auto",
@@ -135,7 +147,7 @@
         "auto",
         "ocr",
         "text",
-        "auto-cjk"
+        "auto-scripts"
       ],
       "file": "pdf/digital-multiscript.pdf",
       "pages": 1,
@@ -226,12 +238,14 @@
     {
       "name": "scan-multiscript",
       "covers": [
-        "recognizer scripts: Latin, Cyrillic, Greek, Devanagari, Bengali"
+        "recognizer scripts: Latin, Cyrillic, Greek, Devanagari, Bengali",
+        "Devanagari/Bengali routed to world"
       ],
       "configs": [
         "auto",
         "ocr",
-        "text"
+        "text",
+        "ocr-scripts"
       ],
       "file": "pdf/scan-multiscript.pdf",
       "pages": 1,
@@ -248,8 +262,8 @@
       "configs": [
         "auto",
         "ocr",
-        "auto-cjk",
-        "ocr-cjk"
+        "auto-scripts",
+        "ocr-scripts"
       ],
       "file": "pdf/scan-chinese.pdf",
       "pages": 1,
@@ -394,6 +408,226 @@
       "pages": 3,
       "bytes": 271831,
       "sha256": "62497bf14b11b31ef6c6198d9dd643242d957134ce481e191ad9419f57b0a6a6"
+    },
+    {
+      "name": "scan-arabic",
+      "covers": [
+        "Arabic scan, two columns (right column first)",
+        "script routing to rec_rtl",
+        "RTL page: order on mirrored boxes",
+        "digits and Latin inside RTL lines (rtl.flip)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-scripts",
+        "ocr-scripts"
+      ],
+      "file": "pdf/scan-arabic.pdf",
+      "pages": 1,
+      "bytes": 72801,
+      "sha256": "286736231d65e69bc695a0451624407166e71a4381bae88f73773129dd0e2d0f"
+    },
+    {
+      "name": "scan-hebrew",
+      "covers": [
+        "Hebrew lines (rec_rtl)",
+        "RTL page: lone bullet markers join the item on their left (tidy_lines rtl)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-scripts",
+        "ocr-scripts"
+      ],
+      "file": "pdf/scan-hebrew.pdf",
+      "pages": 1,
+      "bytes": 61825,
+      "sha256": "79456d68e3de4ea1ae2af187b0cf0b3b79121d4b5a15d29c7e936884a8b2eaeb"
+    },
+    {
+      "name": "digital-arabic",
+      "covers": [
+        "Arabic text layer in logical order (trusted)",
+        "layer check: router agrees (rtl)",
+        "RTL page: text-layer lines ordered mirrored"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text",
+        "auto-scripts"
+      ],
+      "file": "pdf/digital-arabic.pdf",
+      "pages": 1,
+      "bytes": 29230,
+      "sha256": "b3bdc6d78dcf76dcd2624713418852844626f7dca57284a434893e2e6da95209"
+    },
+    {
+      "name": "digital-arabic-visual",
+      "covers": [
+        "right-to-left text in visual order (ActualText per word): VISUAL_RTL, not trusted",
+        "OCR reads the page (scripts); no neutral punctuation (PDFium builds differ there)"
+      ],
+      "configs": [
+        "auto-scripts",
+        "ocr-scripts"
+      ],
+      "file": "pdf/digital-arabic-visual.pdf",
+      "pages": 1,
+      "bytes": 30511,
+      "sha256": "3470d54f356e7710abb81c608c622827004dd710630791884eae0bc18aedba8b"
+    },
+    {
+      "name": "scan-world",
+      "covers": [
+        "world recognizer: Devanagari, Thai, Tamil, Ethiopic",
+        "Georgian: router unsure, read by base and world (higher confidence wins)",
+        "world LM"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-scripts",
+        "ocr-scripts"
+      ],
+      "file": "pdf/scan-world.pdf",
+      "pages": 1,
+      "bytes": 77179,
+      "sha256": "ded8e28c192e6204c7a7eaefc2f3f3d5b9856dae8b6ec7abc12917e22ae43d0c"
+    },
+    {
+      "name": "scan-korean",
+      "covers": [
+        "Korean (rec_cjk reads Hangul as jamo; NFC composes syllables)",
+        "cjk LM"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-scripts",
+        "ocr-scripts"
+      ],
+      "file": "pdf/scan-korean.pdf",
+      "pages": 1,
+      "bytes": 60975,
+      "sha256": "77db026f1dcc7bec20c2c1f92d24b0e625599a6b471f9f7a99029289a7e2cdb8"
+    },
+    {
+      "name": "scan-vertical-ja",
+      "covers": [
+        "vertical Japanese scan: orient.onnx class 4 (VERTICAL)",
+        "page turned a quarter turn, every line to rec_cjk",
+        "order from xycut_blocks (note order=xycut)",
+        "boxes mapped back (x, y) -> (W - y, x)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "auto-scripts",
+        "ocr-scripts"
+      ],
+      "file": "pdf/scan-vertical-ja.pdf",
+      "pages": 1,
+      "bytes": 169027,
+      "sha256": "22a8ff00cc9387808b2aae46e38cb7b11b1078bb4da0ae0aa38d3dfabc531f19"
+    },
+    {
+      "name": "digital-vertical-ja",
+      "covers": [
+        "vertical text layer (vertical_layout: steps go down)",
+        "layer read in the page turned a quarter turn (frame 3)",
+        "a horizontal title on a vertical page becomes a sideways run"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text",
+        "auto-scripts"
+      ],
+      "file": "pdf/digital-vertical-ja.pdf",
+      "pages": 1,
+      "bytes": 51122,
+      "sha256": "adee5808c865b930d66ad33c6e6edbdb01846fba9a13226ad2ae57d9028f0462"
+    },
+    {
+      "name": "digital-sideways",
+      "covers": [
+        "p0: /Rotate 90 on upright content: page_turn, read with set_rotation(0)",
+        "p1: table drawn sideways without /Rotate: page_turn, layer read turned (rot90 path)",
+        "p1: upright caption on the turned page: a sideways run read as its own line"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/digital-sideways.pdf",
+      "pages": 2,
+      "bytes": 66311,
+      "sha256": "d4b5ca2a540b5681f3b6d17eb679a1723d2fce28f94823e312096587d2660e7c"
+    },
+    {
+      "name": "digital-toc",
+      "covers": [
+        "light-on-dark banner and table head (is_dark_line: read inverted)",
+        "dot leaders and fill-in rules (tidy_lines drops them)",
+        "lone list markers set apart join their item (tidy_lines, text-layer and recognizer tokens)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/digital-toc.pdf",
+      "pages": 1,
+      "bytes": 65697,
+      "sha256": "7cda7ae9cf08d4c575d226aca49a12639356fe7151082aa105491029e34f680e"
+    },
+    {
+      "name": "scan-tilt30",
+      "covers": [
+        "page tilted 30 degrees (deskew searches +-45)",
+        "boxes mapped back through the tilt"
+      ],
+      "configs": [
+        "auto",
+        "ocr"
+      ],
+      "file": "pdf/scan-tilt30.pdf",
+      "pages": 1,
+      "bytes": 289754,
+      "sha256": "7f1a6bffc881d58e0f761e52ed20d6e8d2e673f13d6caa0321f1c400f7603d9b"
+    },
+    {
+      "name": "digital-math-italic",
+      "covers": [
+        "characters above U+FFFF in a text layer (UTF-16 surrogate pairs: math italic letters)"
+      ],
+      "configs": [
+        "auto",
+        "ocr",
+        "text"
+      ],
+      "file": "pdf/digital-math-italic.pdf",
+      "pages": 1,
+      "bytes": 42950,
+      "sha256": "8dffc948c9e99f43356d4ded167926b699dbbe89e702a0f594ea74e00dca9e44"
+    },
+    {
+      "name": "digital-legacy-hindi",
+      "covers": [
+        "legacy font: a layer of Latin codes drawn as Devanagari (layer check: router says world) -> NOT_THE_PAGE, OCR"
+      ],
+      "configs": [
+        "auto",
+        "text",
+        "auto-scripts"
+      ],
+      "file": "pdf/digital-legacy-hindi.pdf",
+      "pages": 1,
+      "bytes": 46606,
+      "sha256": "9abaf2d50acf4c12a687b3c4430130a277934e22f3cd4fbc9c8acf9c3dbf4a37"
     }
   ]
 }

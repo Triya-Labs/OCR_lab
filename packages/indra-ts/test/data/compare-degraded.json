@@ -1,5 +1,5 @@
 {
-  "generator": "tools/reference/compare.py: compare(golden, degrade(golden)) and compare(golden ocr, golden auto as ocr)",
+  "generator": "tools/reference/compare.py: compare(golden, degrade(golden)) and compare(golden ocr, golden auto as ocr) (packages/indra-ts/parity/compare_data.py)",
   "degraded": {
     "ok": false,
     "rows": [
@@ -103,6 +103,72 @@
         "pass": false
       },
       {
+        "key": "digital-arabic/auto",
+        "page": 0,
+        "chars": 0.9725490196078431,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "digital-arabic/auto-scripts",
+        "page": 0,
+        "chars": 0.9725490196078431,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "digital-arabic/ocr",
+        "page": 0,
+        "chars": 0.9705882352941176,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "digital-arabic/text",
+        "page": 0,
+        "chars": 0.9725490196078431,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "digital-arabic-visual/auto-scripts",
+        "page": 0,
+        "chars": 0.972,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "digital-arabic-visual/ocr-scripts",
+        "page": 0,
+        "chars": 0.972,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
         "key": "digital-article/auto",
         "page": 0,
         "chars": 0.9822799763733018,
@@ -180,6 +246,72 @@
         "pass": false
       },
       {
+        "key": "digital-legacy-hindi/auto",
+        "page": 0,
+        "chars": 0.9576719576719577,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [8, 8],
+        "pass": false
+      },
+      {
+        "key": "digital-legacy-hindi/auto-scripts",
+        "page": 0,
+        "chars": 0.956989247311828,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [8, 8],
+        "pass": false
+      },
+      {
+        "key": "digital-legacy-hindi/text",
+        "page": 0,
+        "chars": 0.9576719576719577,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [8, 8],
+        "pass": false
+      },
+      {
+        "key": "digital-math-italic/auto",
+        "page": 0,
+        "chars": 0.9834710743801653,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [6, 6],
+        "pass": false
+      },
+      {
+        "key": "digital-math-italic/ocr",
+        "page": 0,
+        "chars": 0.9841688654353562,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [6, 6],
+        "pass": false
+      },
+      {
+        "key": "digital-math-italic/text",
+        "page": 0,
+        "chars": 0.9834710743801653,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [6, 6],
+        "pass": false
+      },
+      {
         "key": "digital-multiscript/auto",
         "page": 0,
         "chars": 0.9714285714285714,
@@ -191,7 +323,7 @@
         "pass": false
       },
       {
-        "key": "digital-multiscript/auto-cjk",
+        "key": "digital-multiscript/auto-scripts",
         "page": 0,
         "chars": 0.9714285714285714,
         "boxes": 1.0,
@@ -204,7 +336,7 @@
       {
         "key": "digital-multiscript/ocr",
         "page": 0,
-        "chars": 0.967032967032967,
+        "chars": 0.9691119691119691,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -323,6 +455,72 @@
         "pass": true
       },
       {
+        "key": "digital-sideways/auto",
+        "page": 0,
+        "chars": 0.4742268041237113,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [33, 33],
+        "pass": false
+      },
+      {
+        "key": "digital-sideways/auto",
+        "page": 1,
+        "chars": 0.5381165919282511,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [34, 34],
+        "pass": false
+      },
+      {
+        "key": "digital-sideways/ocr",
+        "page": 0,
+        "chars": 0.4742268041237113,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [33, 33],
+        "pass": false
+      },
+      {
+        "key": "digital-sideways/ocr",
+        "page": 1,
+        "chars": 0.47058823529411764,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [43, 43],
+        "pass": false
+      },
+      {
+        "key": "digital-sideways/text",
+        "page": 0,
+        "chars": 0.4742268041237113,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [33, 33],
+        "pass": false
+      },
+      {
+        "key": "digital-sideways/text",
+        "page": 1,
+        "chars": 0.5381165919282511,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [34, 34],
+        "pass": false
+      },
+      {
         "key": "digital-tables/auto",
         "page": 0,
         "chars": 0.8837209302325582,
@@ -356,6 +554,39 @@
         "pass": false
       },
       {
+        "key": "digital-toc/auto",
+        "page": 0,
+        "chars": 0.9177057356608479,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [33, 33],
+        "pass": false
+      },
+      {
+        "key": "digital-toc/ocr",
+        "page": 0,
+        "chars": 0.9187192118226601,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [38, 38],
+        "pass": false
+      },
+      {
+        "key": "digital-toc/text",
+        "page": 0,
+        "chars": 0.9177057356608479,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [33, 33],
+        "pass": false
+      },
+      {
         "key": "digital-two-column/auto",
         "page": 0,
         "chars": 0.972972972972973,
@@ -441,6 +672,50 @@
         "markdown": 1.0,
         "exact": true,
         "lines": [25, 25],
+        "pass": false
+      },
+      {
+        "key": "digital-vertical-ja/auto",
+        "page": 0,
+        "chars": 0.9738562091503268,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [8, 8],
+        "pass": false
+      },
+      {
+        "key": "digital-vertical-ja/auto-scripts",
+        "page": 0,
+        "chars": 0.9738562091503268,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [8, 8],
+        "pass": false
+      },
+      {
+        "key": "digital-vertical-ja/ocr",
+        "page": 0,
+        "chars": 0.8851351351351351,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [27, 27],
+        "pass": false
+      },
+      {
+        "key": "digital-vertical-ja/text",
+        "page": 0,
+        "chars": 0.9738562091503268,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [8, 8],
         "pass": false
       },
       {
@@ -454,7 +729,11 @@
         "lines": [30, 30],
         "pass": false
       },
-      { "key": "encrypted/auto-nopass", "error": true, "pass": true },
+      {
+        "key": "encrypted/auto-nopass",
+        "error": true,
+        "pass": true
+      },
       {
         "key": "form/auto",
         "page": 0,
@@ -557,7 +836,7 @@
       {
         "key": "math/auto-math",
         "page": 0,
-        "chars": 0.9804560260586319,
+        "chars": 0.9815384615384616,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -568,7 +847,7 @@
       {
         "key": "math/ocr",
         "page": 0,
-        "chars": 0.9816849816849816,
+        "chars": 0.9779411764705882,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -579,7 +858,7 @@
       {
         "key": "math/ocr-math",
         "page": 0,
-        "chars": 0.9836065573770492,
+        "chars": 0.9811320754716981,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -687,6 +966,50 @@
         "pass": false
       },
       {
+        "key": "scan-arabic/auto",
+        "page": 0,
+        "chars": 0.97,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "scan-arabic/auto-scripts",
+        "page": 0,
+        "chars": 0.9725490196078431,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "scan-arabic/ocr",
+        "page": 0,
+        "chars": 0.97,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "scan-arabic/ocr-scripts",
+        "page": 0,
+        "chars": 0.9725490196078431,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
         "key": "scan-article/auto",
         "page": 0,
         "chars": 0.9822799763733018,
@@ -722,18 +1045,18 @@
       {
         "key": "scan-chinese/auto",
         "page": 0,
-        "chars": 0.937984496124031,
+        "chars": 0.9384615384615385,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
         "exact": true,
-        "lines": [11, 11],
+        "lines": [9, 9],
         "pass": false
       },
       {
-        "key": "scan-chinese/auto-cjk",
+        "key": "scan-chinese/auto-scripts",
         "page": 0,
-        "chars": 0.9440993788819876,
+        "chars": 0.9433962264150944,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -744,23 +1067,111 @@
       {
         "key": "scan-chinese/ocr",
         "page": 0,
-        "chars": 0.937984496124031,
-        "boxes": 1.0,
-        "labels": 1.0,
-        "markdown": 1.0,
-        "exact": true,
-        "lines": [11, 11],
-        "pass": false
-      },
-      {
-        "key": "scan-chinese/ocr-cjk",
-        "page": 0,
-        "chars": 0.9440993788819876,
+        "chars": 0.9384615384615385,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
         "exact": true,
         "lines": [9, 9],
+        "pass": false
+      },
+      {
+        "key": "scan-chinese/ocr-scripts",
+        "page": 0,
+        "chars": 0.9433962264150944,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [9, 9],
+        "pass": false
+      },
+      {
+        "key": "scan-hebrew/auto",
+        "page": 0,
+        "chars": 0.9176470588235294,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "scan-hebrew/auto-scripts",
+        "page": 0,
+        "chars": 0.972972972972973,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [10, 10],
+        "pass": false
+      },
+      {
+        "key": "scan-hebrew/ocr",
+        "page": 0,
+        "chars": 0.9176470588235294,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "scan-hebrew/ocr-scripts",
+        "page": 0,
+        "chars": 0.972972972972973,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [10, 10],
+        "pass": false
+      },
+      {
+        "key": "scan-korean/auto",
+        "page": 0,
+        "chars": 0.8484848484848485,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [9, 9],
+        "pass": false
+      },
+      {
+        "key": "scan-korean/auto-scripts",
+        "page": 0,
+        "chars": 0.9585798816568047,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [7, 7],
+        "pass": false
+      },
+      {
+        "key": "scan-korean/ocr",
+        "page": 0,
+        "chars": 0.8484848484848485,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [9, 9],
+        "pass": false
+      },
+      {
+        "key": "scan-korean/ocr-scripts",
+        "page": 0,
+        "chars": 0.9585798816568047,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [7, 7],
         "pass": false
       },
       {
@@ -776,6 +1187,17 @@
       },
       {
         "key": "scan-multiscript/ocr",
+        "page": 0,
+        "chars": 0.9752650176678446,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [7, 7],
+        "pass": false
+      },
+      {
+        "key": "scan-multiscript/ocr-scripts",
         "page": 0,
         "chars": 0.9752650176678446,
         "boxes": 1.0,
@@ -896,6 +1318,28 @@
         "pass": false
       },
       {
+        "key": "scan-tilt30/auto",
+        "page": 0,
+        "chars": 0.9838709677419355,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [20, 20],
+        "pass": false
+      },
+      {
+        "key": "scan-tilt30/ocr",
+        "page": 0,
+        "chars": 0.9838709677419355,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [20, 20],
+        "pass": false
+      },
+      {
         "key": "scan-tiny-text/auto",
         "page": 0,
         "chars": 0.9947353027200936,
@@ -926,6 +1370,94 @@
         "markdown": 1.0,
         "exact": true,
         "lines": [18, 18],
+        "pass": false
+      },
+      {
+        "key": "scan-vertical-ja/auto",
+        "page": 0,
+        "chars": 0.9392265193370166,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [13, 13],
+        "pass": false
+      },
+      {
+        "key": "scan-vertical-ja/auto-scripts",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [7, 7],
+        "pass": true
+      },
+      {
+        "key": "scan-vertical-ja/ocr",
+        "page": 0,
+        "chars": 0.9392265193370166,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [13, 13],
+        "pass": false
+      },
+      {
+        "key": "scan-vertical-ja/ocr-scripts",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [7, 7],
+        "pass": true
+      },
+      {
+        "key": "scan-world/auto",
+        "page": 0,
+        "chars": 0.9734848484848485,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [10, 10],
+        "pass": false
+      },
+      {
+        "key": "scan-world/auto-scripts",
+        "page": 0,
+        "chars": 0.9748110831234257,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [10, 10],
+        "pass": false
+      },
+      {
+        "key": "scan-world/ocr",
+        "page": 0,
+        "chars": 0.9734848484848485,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [10, 10],
+        "pass": false
+      },
+      {
+        "key": "scan-world/ocr-scripts",
+        "page": 0,
+        "chars": 0.9748110831234257,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": true,
+        "lines": [10, 10],
         "pass": false
       }
     ]
@@ -967,9 +1499,20 @@
         "pass": false
       },
       {
+        "key": "digital-arabic/ocr",
+        "page": 0,
+        "chars": 0.061764705882352944,
+        "boxes": 1.0,
+        "labels": 0.42857142857142855,
+        "markdown": 0.056129985228951254,
+        "exact": false,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
         "key": "digital-article/ocr",
         "page": 0,
-        "chars": 0.9958653278204371,
+        "chars": 1.0,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -989,12 +1532,23 @@
         "pass": false
       },
       {
+        "key": "digital-math-italic/ocr",
+        "page": 0,
+        "chars": 0.954177897574124,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 0.9545454545454546,
+        "exact": false,
+        "lines": [6, 6],
+        "pass": false
+      },
+      {
         "key": "digital-multiscript/ocr",
         "page": 0,
-        "chars": 0.8245931283905967,
+        "chars": 0.8460111317254174,
         "boxes": 0.7777777777777778,
         "labels": 1.0,
-        "markdown": 0.8262411347517731,
+        "markdown": 0.8492647058823529,
         "exact": false,
         "lines": [9, 8],
         "pass": false
@@ -1033,9 +1587,31 @@
         "pass": false
       },
       {
+        "key": "digital-sideways/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [33, 33],
+        "pass": false
+      },
+      {
+        "key": "digital-sideways/ocr",
+        "page": 1,
+        "chars": 0.8899297423887588,
+        "boxes": 0.7674418604651163,
+        "labels": 1.0,
+        "markdown": 0.7682584269662921,
+        "exact": false,
+        "lines": [43, 34],
+        "pass": false
+      },
+      {
         "key": "digital-tables/ocr",
         "page": 0,
-        "chars": 0.936046511627907,
+        "chars": 1.0,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -1044,9 +1620,20 @@
         "pass": false
       },
       {
+        "key": "digital-toc/ocr",
+        "page": 0,
+        "chars": 0.9938042131350682,
+        "boxes": 0.8421052631578947,
+        "labels": 0.65625,
+        "markdown": 0.8020014295925662,
+        "exact": false,
+        "lines": [38, 33],
+        "pass": false
+      },
+      {
         "key": "digital-two-column/ocr",
         "page": 0,
-        "chars": 0.9962904080551139,
+        "chars": 1.0,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -1057,12 +1644,23 @@
       {
         "key": "digital-two-column/ocr",
         "page": 1,
-        "chars": 0.991764705882353,
+        "chars": 1.0,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
         "exact": false,
         "lines": [25, 25],
+        "pass": false
+      },
+      {
+        "key": "digital-vertical-ja/ocr",
+        "page": 0,
+        "chars": 0.030837004405286344,
+        "boxes": 0.1111111111111111,
+        "labels": 0.6666666666666666,
+        "markdown": 0.03131991051454139,
+        "exact": false,
+        "lines": [27, 8],
         "pass": false
       },
       {
@@ -1101,10 +1699,10 @@
       {
         "key": "math/ocr",
         "page": 0,
-        "chars": 0.9162011173184358,
+        "chars": 0.914179104477612,
         "boxes": 1.0,
         "labels": 1.0,
-        "markdown": 0.915129151291513,
+        "markdown": 0.9131238447319778,
         "exact": false,
         "lines": [6, 6],
         "pass": false
@@ -1112,7 +1710,7 @@
       {
         "key": "multipage-mixed/ocr",
         "page": 0,
-        "chars": 0.9958653278204371,
+        "chars": 1.0,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -1134,7 +1732,7 @@
       {
         "key": "multipage-mixed/ocr",
         "page": 2,
-        "chars": 0.936046511627907,
+        "chars": 1.0,
         "boxes": 1.0,
         "labels": 1.0,
         "markdown": 1.0,
@@ -1151,6 +1749,17 @@
         "markdown": 1.0,
         "exact": false,
         "lines": [30, 30],
+        "pass": false
+      },
+      {
+        "key": "scan-arabic/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [14, 14],
         "pass": false
       },
       {
@@ -1172,7 +1781,29 @@
         "labels": 1.0,
         "markdown": 1.0,
         "exact": false,
-        "lines": [11, 11],
+        "lines": [9, 9],
+        "pass": false
+      },
+      {
+        "key": "scan-hebrew/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [14, 14],
+        "pass": false
+      },
+      {
+        "key": "scan-korean/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [9, 9],
         "pass": false
       },
       {
@@ -1220,6 +1851,17 @@
         "pass": false
       },
       {
+        "key": "scan-tilt30/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [20, 20],
+        "pass": false
+      },
+      {
         "key": "scan-tiny-text/ocr",
         "page": 0,
         "chars": 1.0,
@@ -1228,6 +1870,28 @@
         "markdown": 1.0,
         "exact": false,
         "lines": [18, 18],
+        "pass": false
+      },
+      {
+        "key": "scan-vertical-ja/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [13, 13],
+        "pass": false
+      },
+      {
+        "key": "scan-world/ocr",
+        "page": 0,
+        "chars": 1.0,
+        "boxes": 1.0,
+        "labels": 1.0,
+        "markdown": 1.0,
+        "exact": false,
+        "lines": [10, 10],
         "pass": false
       }
     ]

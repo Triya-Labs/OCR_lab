@@ -5,6 +5,7 @@
 
 import type { PageResult } from '@ocr-lab/engine-api';
 import type { OcrState } from './hooks/useOcr';
+import { installedScripts } from './scripts';
 
 export interface DiagnosticsInput {
   version: string;
@@ -32,6 +33,9 @@ function pageFacts(p: PageResult) {
     note: p.note,
     rotation: p.rotation,
     skew: p.skew,
+    vertical: p.vertical ?? false,
+    // Lines in a script whose pack was not loaded, by group (counts only).
+    unroutedGroups: p.unroutedGroups ?? {},
     lines: p.lines.length,
     blocks: p.blocks.length,
     sizePt: [round(p.size.widthPt), round(p.size.heightPt)],
@@ -48,6 +52,7 @@ export function diagnostics(d: DiagnosticsInput) {
       : {
           status: s.status,
           message: s.message ?? null,
+          engine: s.info.engine ?? null,
           options: s.info.options,
           workers: s.info.workers,
           threads: s.info.threads,
@@ -74,6 +79,8 @@ export function diagnostics(d: DiagnosticsInput) {
     },
     engine: d.engine,
     packs: d.packs,
+    /** The script packs installed (cjk, rtl, world): which recognizers Indra can route lines to. */
+    scripts: installedScripts((id) => d.packs[id]?.complete ?? false),
     storageUsage: d.storageUsage,
     pool: d.pool,
     lastRun: run,

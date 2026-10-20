@@ -20,6 +20,8 @@ export interface CacheLike {
   match(req: string): Promise<Response | undefined>;
   put(req: string, res: Response): Promise<void>;
   delete(req: string): Promise<boolean>;
+  /** Every cached request (Cache Storage: Request objects with absolute URLs). */
+  keys?(): Promise<readonly { url: string }[]>;
 }
 
 export interface InstallOptions {
@@ -95,23 +97,28 @@ export async function installPack(pack: Pack, opts: InstallOptions): Promise<voi
     if (sha !== file.sha256) {
       throw new PackIntegrityError(`${path}: sha256 ${sha} does not match the manifest`);
     }
-    await opts.cache.put(
-      path,
-      new Response(data, {
-        headers: {
-          'Content-Type': contentType(file.name),
-          // Served to cross-origin-isolated pages and workers (a worker script needs COEP itself).
-          'Cross-Origin-Embedder-Policy': 'require-corp',
-          'Cross-Origin-Resource-Policy': 'same-origin',
-          'Content-Length': String(file.bytes),
-          [SHA_HEADER]: sha,
-        },
-      }),
-    );
+    await opts.cache.put(path, cachedResponse(data, file));
   }
 }
 
-/** The type a pack file is served with from the packs cache (scripts must be JavaScript). */
+/** A verified pack file as the packs cache holds it (and the service worker serves it). */
+function cachedResponse(data: ArrayBuffer, file: PackFile): Response {
+  return new Response(data, {
+    headers: {
+      'Content-Type': contentType(file.name),
+      // Served to cross-origin-isolated pages and workers (a worker script needs COEP itself).
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Length': String(file.bytes),
+      [SHA_HEADER]: file.sha256,
+    },
+  });
+}
+
+/**
+ * The type a pack file is served with from the packs cache (scripts must be
+ * JavaScript). Models (.onnx), language models (.npz) and the rest are bytes.
+ */
 export function contentType(name: string): string {
   if (name.endsWith('.json')) return 'application/json';
   if (name.endsWith('.js') || name.endsWith('.mjs')) return 'text/javascript';
@@ -159,4 +166,55 @@ export async function removePack(
     const path = filePath(pack, f);
     if (!shared.has(path)) await cache.delete(path);
   }
+}
+
+/** Cached paths the service worker keeps that are not pack files (see apps/web/src/sw.ts). */
+const KEEP_PATHS = new Set([`${PACKS_PATH}manifest.json`]);
+
+export interface MigrateResult {
+  /** Files of current packs taken over from a stale path (same sha256: not downloaded again). */
+  adopted: string[];
+  /** Stale entries deleted (files of packs no longer in the manifest, e.g. indra/v3.1). */
+  removed: string[];
+}
+
+/**
+ * Bring the packs cache in line with the manifest: a file of a current pack
+ * that is cached under an old path with the same sha256 (the math models and
+ * LICENSE did not change between indra/v3.1 and indra/v1.1) is copied to its
+ * new path; then every entry that is not a current pack file is deleted, so
+ * old model versions stop taking space. Needs `cache.keys` (a no-op without).
+ */
+export async function migratePacks(
+  packs: readonly Pack[],
+  cache: CacheLike,
+): Promise<MigrateResult> {
+  const out: MigrateResult = { adopted: [], removed: [] };
+  if (!cache.keys) return out;
+  const current = new Map<string, PackFile>();
+  for (const p of packs) for (const f of p.files) current.set(filePath(p, f), f);
+  const stale: string[] = [];
+  for (const req of await cache.keys()) {
+    const path = new URL(req.url, 'http://cache.invalid').pathname;
+    if (!current.has(path) && !KEEP_PATHS.has(path)) stale.push(path);
+  }
+  if (!stale.length) return out;
+  const bySha = new Map<string, string>();
+  for (const path of stale) {
+    const sha = (await cache.match(path))?.headers.get(SHA_HEADER);
+    if (sha) bySha.set(sha, path);
+  }
+  for (const [path, file] of current) {
+    const from = bySha.get(file.sha256);
+    if (!from || (await cache.match(path))?.headers.get(SHA_HEADER) === file.sha256) continue;
+    const res = await cache.match(from);
+    if (!res) continue;
+    const data = await res.arrayBuffer();
+    // The old entry was verified when it was stored; check again, it is cheap next to a download.
+    if (data.byteLength !== file.bytes || (await sha256Hex(data)) !== file.sha256) continue;
+    await cache.put(path, cachedResponse(data, file));
+    out.adopted.push(path);
+  }
+  for (const path of stale) if (await cache.delete(path)) out.removed.push(path);
+  return out;
 }

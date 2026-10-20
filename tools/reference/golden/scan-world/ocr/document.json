@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-world",
+ "config": "ocr",
+ "options": {
+  "models": "core",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "ded8e28c192e6204c7a7eaefc2f3f3d5b9856dae8b6ec7abc12917e22ae43d0c",
+ "pages": 1
+}

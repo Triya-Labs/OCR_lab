@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { configDir, fixtures, goldenPages, loadArray, type ArrayRef } from '../src';
 
 describe('golden data access', () => {
-  it('lists the 22 fixtures', () => {
-    expect(fixtures()).toHaveLength(22);
+  it('lists the fixtures (22 before indra-ocr 1.1 added its own), each with a hash', () => {
+    expect(fixtures().length).toBeGreaterThanOrEqual(22);
+    for (const f of fixtures()) expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('loads stored arrays and verifies their hash', () => {

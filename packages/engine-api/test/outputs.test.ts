@@ -44,7 +44,7 @@ describe('outputs', () => {
     ).toBe('d\ne\n\nb\n\nc');
   });
 
-  it('writes Indra JSONL field for field (no lab-only fields)', () => {
+  it('writes Indra JSONL field for field as indra-ocr 1.1.2 does (no lab-only fields)', () => {
     const rows = documentJsonl(doc, 'a.pdf').split('\n');
     expect(rows).toHaveLength(1);
     const o = JSON.parse(rows[0]!) as Record<string, unknown>;
@@ -54,6 +54,7 @@ describe('outputs', () => {
       'source',
       'rotation',
       'skew',
+      'vertical',
       'note',
       'lines',
       'markdown',
@@ -62,5 +63,15 @@ describe('outputs', () => {
     ]);
     expect(o.page).toBe(3);
     expect(o.blocks).toEqual([{ label: 'Text', bbox: [0, 0, 10, 2], text: 'd\ne' }]);
+    expect(o.vertical).toBe(false);
+  });
+
+  it('writes vertical pages, and leaves the lab-only unrouted counts out', () => {
+    const p: PageResult = { ...page(0, ['縦書き']), vertical: true, unroutedGroups: { rtl: 3 } };
+    const o = JSON.parse(
+      documentJsonl({ ...doc, pages: [p], pageCount: 1, inOrder: 1, order: [0] }, 'v.pdf'),
+    ) as Record<string, unknown>;
+    expect(o.vertical).toBe(true);
+    expect(o).not.toHaveProperty('unroutedGroups');
   });
 });

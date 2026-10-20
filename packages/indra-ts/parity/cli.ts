@@ -2,7 +2,7 @@
 //   pnpm parity [--out .work/parity] [--configs auto,ocr] [--only scan-article,form]
 // writes the candidate tree, scores it with score.ts (the port of compare.py),
 // and exits non-zero when a page fails the gates. Then, for the reference scorer:
-//   tools/reference/.venv/bin/python -I tools/reference/compare.py .work/parity --configs auto,ocr,text,auto-furniture,auto-cjk,ocr-cjk,auto-nopass,auto-math,ocr-math
+//   tools/reference/.venv/bin/python -I tools/reference/compare.py .work/parity --configs auto,ocr,text,auto-furniture,auto-nopass,auto-scripts,ocr-scripts,auto-math,ocr-math
 
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';

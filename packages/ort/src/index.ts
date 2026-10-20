@@ -74,7 +74,11 @@ export class Session {
     return this.inner.outputNames;
   }
 
-  async run(feeds: Record<string, ort.Tensor>): Promise<Record<string, ort.Tensor>> {
+  /** `fetches`: only these outputs (the others are not computed when the graph allows it). */
+  async run(
+    feeds: Record<string, ort.Tensor>,
+    fetches?: readonly string[],
+  ): Promise<Record<string, ort.Tensor>> {
     const t0 = performance.now();
     // Feed only the inputs the graph declares (exports drop unused ones, as Python's MathReader handles).
     const used: Record<string, ort.Tensor> = {};
@@ -83,7 +87,7 @@ export class Session {
       if (!t) throw new Error(`${this.name}: missing input ${n}`);
       used[n] = t;
     }
-    const out = await this.inner.run(used);
+    const out = await (fetches ? this.inner.run(used, [...fetches]) : this.inner.run(used));
     this.stats.runs++;
     this.stats.totalMs += performance.now() - t0;
     return out as Record<string, ort.Tensor>;

@@ -142,6 +142,27 @@ describe('DOCX', () => {
   });
 });
 
+describe('DOCX: right-to-left paragraphs and pictures', () => {
+  it('marks paragraphs that read right to left as bidi; text stays in logical order', () => {
+    const doc = synthetic([
+      page(0, [
+        { text: 'مرحبا بالعالم', markdown: 'مرحبا بالعالم' },
+        { text: 'abc عربي def', markdown: 'abc عربي def' },
+        { label: 'Picture', text: '', markdown: '![](picture-0)', lineIdx: [] },
+      ]),
+    ]);
+    const body = parts(documentDocx(doc, MTIME))['word/document.xml']!;
+    expect(wellFormed(body)).toBe(true);
+    expect(body).toContain(
+      '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t xml:space="preserve">مرحبا بالعالم</w:t></w:r></w:p>',
+    );
+    // More Latin letters than Arabic: a left-to-right paragraph.
+    expect(body).toContain('<w:p><w:r><w:t xml:space="preserve">abc عربي def</w:t></w:r></w:p>');
+    // A picture has no text to write.
+    expect(body).not.toContain('picture-0');
+  });
+});
+
 describe('ZIP of everything', () => {
   it('holds every format, named after the PDF, and is reproducible', () => {
     const doc = recorded('multipage-mixed');

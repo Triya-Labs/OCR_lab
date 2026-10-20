@@ -15,6 +15,8 @@ interface Line {
 export interface ScoredPage {
   source: string;
   rotation: number;
+  /** Absent in pages written before indra-ocr 1.1 (read as false). */
+  vertical?: boolean;
   note: string;
   lines: Line[];
   markdown?: string | null;
@@ -171,7 +173,11 @@ export function scorePage(g: ScoredPage, c: ScoredPage): Omit<Row, 'key' | 'pass
     boxes: g.lines.length ? good.length / g.lines.length : c.lines.length ? 0.0 : 1.0,
     labels: good.length ? same / good.length : 1.0,
     markdown: similarity(normMd(g.markdown), normMd(c.markdown)),
-    exact: g.source === c.source && g.rotation === c.rotation && g.note === c.note,
+    exact:
+      g.source === c.source &&
+      g.rotation === c.rotation &&
+      (g.vertical ?? false) === (c.vertical ?? false) &&
+      g.note === c.note,
     lines: [g.lines.length, c.lines.length],
   };
 }

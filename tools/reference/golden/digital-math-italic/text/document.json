@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-math-italic",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "8dffc948c9e99f43356d4ded167926b699dbbe89e702a0f594ea74e00dca9e44",
+ "pages": 1
+}

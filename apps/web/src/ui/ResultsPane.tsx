@@ -20,6 +20,7 @@ import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
 import { TESSERACT_ENGINE_ID } from '../runtime/tesseract-engine';
 import { LOW_CONF, blockColor } from './blocks';
 import { CompareView, type EngineRuns } from './CompareView';
+import { SCRIPT_PACKS } from '../scripts';
 
 const TABS = [
   'Preview',
@@ -55,7 +56,8 @@ function useExportDoc(ocr: Active): ExportDoc {
       exportDoc(
         ocr.run,
         ocr.info.fileName,
-        ocr.info.options.engine === 'tesseract' ? TESSERACT_ENGINE_ID : INDRA_ENGINE_ID,
+        ocr.info.engine ??
+          (ocr.info.options.engine === 'tesseract' ? TESSERACT_ENGINE_ID : INDRA_ENGINE_ID),
         ocr.info.options,
       ),
     [ocr.run, ocr.info],
@@ -264,11 +266,12 @@ function PagesView({
               <span className="muted small">
                 {' '}
                 {p
-                  ? `${p.source} · ${p.lines.length} lines · ${Math.round(p.timings.total_ms ?? 0)} ms`
+                  ? `${p.source}${p.vertical ? ' · vertical' : ''} · ${p.lines.length} lines · ${Math.round(p.timings.total_ms ?? 0)} ms`
                   : state}
               </span>
             </h3>
             {p && p.source === 'error' && <p className="error">{p.note}</p>}
+            {p && <UnroutedNote p={p} />}
             {p && raw && p.markdown && (
               <pre className="md" data-testid={`result-md-${i}`}>
                 {p.markdown}
@@ -279,6 +282,19 @@ function PagesView({
         );
       })}
     </div>
+  );
+}
+
+/** A page's lines in a script whose pack was not loaded (the banner above offers the pack). */
+function UnroutedNote({ p }: { p: PageResult }) {
+  const parts = SCRIPT_PACKS.filter((s) => (p.unroutedGroups?.[s.group] ?? 0) > 0).map(
+    (s) => `${p.unroutedGroups![s.group]} in ${s.label} script`,
+  );
+  if (!parts.length) return null;
+  return (
+    <p className="muted small" data-testid={`unrouted-${p.index}`}>
+      Lines read without their script's pack: {parts.join(', ')}.
+    </p>
   );
 }
 

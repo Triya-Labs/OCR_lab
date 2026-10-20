@@ -46,8 +46,10 @@ function probeFeeds(model: string): Record<string, ort.Tensor> {
       };
     case 'math_enc.onnx':
       return line(64);
+    case 'rec.onnx':
+      return line(96); // a tall window: the line and the page around it (meta.rec_window 3)
     default:
-      return line(32); // rec, rec_cjk, script, mathcls
+      return line(32); // rec_cjk, rec_rtl, rec_world, script, mathcls
   }
 }
 

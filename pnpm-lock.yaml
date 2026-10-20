@@ -137,6 +137,10 @@ importers:
   packages/golden: {}
 
   packages/indra-ts:
+    dependencies:
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
     devDependencies:
       '@ocr-lab/golden':
         specifier: workspace:*

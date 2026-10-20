@@ -34,6 +34,9 @@ def generate(fixtures: Path, golden: Path, out: Path, recorder_cls) -> None:
     noise = rng.integers(0, 256, (193, 257), dtype=np.uint8)
     noise_even = rng.integers(0, 256, (192, 256), dtype=np.uint8)
     inputs = {"page": page, "small_page": small_page, "noise": noise, "noise_even": noise_even}
+    ph_, pw_ = page.shape  # the preview (pipeline.preview: <= 1600 px a side, area)
+    inputs["preview"] = cv2.resize(page, (round(pw_ * 1600 / max(ph_, pw_)), round(ph_ * 1600 / max(ph_, pw_))),
+                                   interpolation=cv2.INTER_AREA)
     input_refs = {k: arr(f"in-{k}", v) for k, v in inputs.items()}
 
     def resize(src: str, w: int, h: int, interp: str, why: str, crop=None):
@@ -53,6 +56,12 @@ def generate(fixtures: Path, golden: Path, out: Path, recorder_cls) -> None:
     resize("page", max(1, round(W * s)), max(1, round(H * s)), "area", "orient_input 768")
     s = 800 / max(H, W)
     resize("page", max(1, round(W * s)), max(1, round(H * s)), "area", "estimate_skew thumbnail 800")
+    s = 1600 / max(H, W)
+    resize("page", max(1, round(W * s)), max(1, round(H * s)), "area", "preview 1600")
+    pw, ph = max(1, round(W * s)), max(1, round(H * s))
+    for side in (800, 400):  # estimate_skew's thumbnails of the preview (fine, coarse)
+        t = side / max(ph, pw)
+        resize("preview", max(1, round(pw * t)), max(1, round(ph * t)), "area", f"estimate_skew thumbnail {side} of the preview")
     resize("page", W // 2, H // 2, "area", "integer 2x area (fast path, +2>>2)")
     resize("page", 500, 700, "area", "integer 3x area (fast path, float scale)", crop=[0, 0, 1500, 2100])
     resize("page", W // 2, H // 2, "linear", "linear at exactly 2x down becomes fast area")
@@ -77,23 +86,35 @@ def generate(fixtures: Path, golden: Path, out: Path, recorder_cls) -> None:
         out_w = max(8, min(4096, round(cw * 32 / ch)))
         resize("page", out_w, 32, "area" if ch > 32 else "linear", f"crop_line {cw}x{ch}", crop=[x0, y0, x0 + cw, y0 + ch])
 
-    # warpAffine, as estimate_skew (float32 ink, constant 0) and rotate_page (uint8, replicate) call it.
-    thumb_case = next(c for c in cases if c["why"] == "estimate_skew thumbnail 800")
-    th, tw = thumb_case["h"], thumb_case["w"]
-    thumb = cv2.resize(page, (tw, th), interpolation=cv2.INTER_AREA)
-    ink = (255.0 - thumb.astype(np.float32)) / 255.0
-    inputs["ink"] = ink
-    input_refs["ink"] = arr("in-ink", ink)
+    # warpAffine as rotate_page calls it (uint8, replicate). (0.3.1's estimate_skew turned a
+    # float32 ink map; 1.1 turns a uint8 one: the warp_u8_const cases below.)
     crop = page[300:1100, 200:900].copy()  # 700 x 800 uint8
     inputs["crop"] = crop
     input_refs["crop"] = arr("in-crop", crop)
-    for angle in [-2.5, 0.3, 4.9]:
-        c = (tw / 2, th / 2)
-        M = cv2.getRotationMatrix2D(c, angle, 1.0)
-        o = cv2.warpAffine(ink, M, (tw, th))
-        cases.append({"op": "warp_f32_const", "src": "ink", "center": list(c), "angle": angle,
-                      "M": M.tolist(), "out": arr("warp-f32", o)})
     for angle in [-4.1, -2.5, 0.3, 0.9, 2.5]:
+        h, w = crop.shape
+        M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+        o = cv2.warpAffine(crop, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        cases.append({"op": "warp_u8_replicate", "src": "crop", "center": [w / 2, h / 2], "angle": angle,
+                      "M": M.tolist(), "out": arr("warp-u8", o)})
+
+    # indra-ocr 1.1: estimate_skew turns a uint8 ink thumbnail (255 - page) with the
+    # default warpAffine (linear, constant 0), at 2 degree steps over +-45 and finer
+    # steps near the best ones; rotate_page undoes tilts up to 45 degrees.
+    for side in (400, 800):
+        t = side / max(ph, pw)
+        small = cv2.resize(inputs["preview"], (max(1, round(pw * t)), max(1, round(ph * t))), interpolation=cv2.INTER_AREA)
+        ink8 = 255 - small
+        key = f"ink8-{side}"
+        inputs[key] = ink8
+        input_refs[key] = arr(f"in-{key}", ink8)
+        for angle in ([-45.0, -30.0, -2.0, 0.0, 14.0, 44.0] if side == 400 else [-30.2, -0.5, 0.1, 2.5, 29.900000000000002]):
+            h, w = ink8.shape
+            M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+            o = cv2.warpAffine(ink8, M, (w, h))
+            cases.append({"op": "warp_u8_const", "src": key, "center": [w / 2, h / 2], "angle": angle,
+                          "M": M.tolist(), "out": arr("warp-u8c", o)})
+    for angle in [-30.0, 44.9]:
         h, w = crop.shape
         M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
         o = cv2.warpAffine(crop, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -118,5 +139,9 @@ def generate(fixtures: Path, golden: Path, out: Path, recorder_cls) -> None:
         n, lab, stats, _ = cv2.connectedComponentsWithStats(inputs[key], connectivity=4)
         cases.append({"op": "cc4", "src": key, "n": int(n), "labels": arr("cc-labels", lab.astype(np.int32)),
                       "stats": arr("cc-stats", stats.astype(np.int32))})
+    # picture_boxes (dormant with v1.1.0's 3-channel det.onnx): connectivity 8
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(blobs, connectivity=8)
+    cases.append({"op": "cc8", "src": "mask-blobs", "n": int(n), "labels": arr("cc-labels", lab.astype(np.int32)),
+                  "stats": arr("cc-stats", stats.astype(np.int32))})
 
     (out / "cases.json").write_text(json.dumps({"inputs": input_refs, "cases": cases}, separators=(",", ":")) + "\n")

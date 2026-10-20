@@ -6,6 +6,8 @@ export * from './vocab';
 export * from './pystr';
 export * from './order_post';
 export * from './layout_post';
+export * from './rtl';
+export * from './lm';
 export * from './pipeline';
 export * from './textlayer';
 export * from './document';

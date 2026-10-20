@@ -1,13 +1,16 @@
 import { useRef } from 'react';
-import type { EngineId, EngineOptions } from '@ocr-lab/engine-api';
+import type { EngineId, EngineOptions, ScriptGroup } from '@ocr-lab/engine-api';
 import { formatBytes } from '../format';
+import { SCRIPT_PACKS } from '../scripts';
 
 /** What the options bar sets: the engine options a user chooses, plus the page range. */
-export type UiOptions = Pick<
-  EngineOptions,
-  'mode' | 'dpi' | 'cjk' | 'math' | 'furniture' | 'pdfOrder' | 'imageOcr'
-> & {
+export type UiOptions = Pick<EngineOptions, 'mode' | 'dpi' | 'math' | 'furniture' | 'imageOcr'> & {
   engine: EngineId;
+  /**
+   * Script recognizers to use when their pack is installed (all by default, as
+   * indra-ocr uses every recognizer it has downloaded).
+   */
+  scripts: Record<ScriptGroup, boolean>;
   /** "1-3, 5" (1-based); empty for every page. */
   pages: string;
 };
@@ -16,13 +19,16 @@ export const DEFAULT_UI_OPTIONS: UiOptions = {
   engine: 'indra',
   mode: 'auto',
   dpi: 200,
-  cjk: false,
+  scripts: { cjk: true, rtl: true, world: true },
   math: false,
   furniture: false,
-  pdfOrder: true,
   imageOcr: true,
   pages: '',
 };
+
+/** The script groups a run uses: chosen in the options bar and installed. */
+export const runScripts = (o: UiOptions, installed: readonly ScriptGroup[]): ScriptGroup[] =>
+  installed.filter((g) => o.scripts[g]);
 
 export const PDF_ACCEPT = 'application/pdf,.pdf';
 
@@ -31,7 +37,8 @@ interface Props {
   onFile: (f: File) => void;
   options: UiOptions;
   onOptions: (o: UiOptions) => void;
-  cjkInstalled: boolean;
+  /** Script packs installed (cjk, rtl, world). */
+  scriptsInstalled: readonly ScriptGroup[];
   mathInstalled: boolean;
   tesseractInstalled: boolean;
   offlineReady: boolean;
@@ -50,7 +57,7 @@ export function TopBar({
   onFile,
   options,
   onOptions,
-  cjkInstalled,
+  scriptsInstalled,
   mathInstalled,
   tesseractInstalled,
   offlineReady,
@@ -146,15 +153,13 @@ export function TopBar({
             ))}
           </select>
         </label>
-        <label title={cjkInstalled ? '' : 'Install the Chinese pack first (Settings)'}>
-          <input
-            type="checkbox"
-            checked={options.cjk && cjkInstalled}
-            disabled={!cjkInstalled || tess}
-            onChange={(e) => set('cjk', e.target.checked)}
-          />
-          Chinese
-        </label>
+        <ScriptsMenu
+          options={options}
+          installed={scriptsInstalled}
+          disabled={tess}
+          onChange={(scripts) => set('scripts', scripts)}
+          onOpenPanel={onOpenPanel}
+        />
         <label
           title={
             mathInstalled
@@ -178,21 +183,6 @@ export function TopBar({
             onChange={(e) => set('furniture', e.target.checked)}
           />
           Headers/footers
-        </label>
-        <label
-          title={
-            textLayer
-              ? 'Keep the PDF content order when it is coherent (off: the order model orders every page)'
-              : 'Only for text-layer pages'
-          }
-        >
-          <input
-            type="checkbox"
-            checked={options.pdfOrder}
-            disabled={!textLayer}
-            onChange={(e) => set('pdfOrder', e.target.checked)}
-          />
-          PDF order
         </label>
         <label
           title={
@@ -236,5 +226,68 @@ export function TopBar({
         {runBlocked && !running && <span className="muted small">{runBlocked}</span>}
       </div>
     </header>
+  );
+}
+
+/**
+ * Which script recognizers read the lines the script classifier routes to them
+ * (Latin, Cyrillic and Greek are always read by the core models). A pack that
+ * is not installed is listed, unavailable, with a way to get it.
+ */
+function ScriptsMenu({
+  options,
+  installed,
+  disabled,
+  onChange,
+  onOpenPanel,
+}: {
+  options: UiOptions;
+  installed: readonly ScriptGroup[];
+  disabled: boolean;
+  onChange: (s: UiOptions['scripts']) => void;
+  onOpenPanel: () => void;
+}) {
+  const on = runScripts(options, installed);
+  const summary = !installed.length
+    ? 'Latin only'
+    : on.length === SCRIPT_PACKS.length
+      ? 'all'
+      : on.length
+        ? `${on.length} of ${SCRIPT_PACKS.length}`
+        : 'Latin only';
+  return (
+    <details className={disabled ? 'scripts-menu disabled' : 'scripts-menu'}>
+      <summary
+        title="Script recognizers for lines that are not Latin, Cyrillic or Greek"
+        data-testid="scripts-summary"
+      >
+        Scripts: {summary}
+      </summary>
+      <div className="scripts-pop" role="group" aria-label="Scripts">
+        {SCRIPT_PACKS.map((s) => {
+          const has = installed.includes(s.group);
+          return (
+            <label
+              key={s.group}
+              title={has ? s.languages : `Install the pack first: ${s.languages}`}
+            >
+              <input
+                type="checkbox"
+                checked={has && options.scripts[s.group]}
+                disabled={!has || disabled}
+                onChange={(e) => onChange({ ...options.scripts, [s.group]: e.target.checked })}
+              />
+              {s.label}
+              {!has && <span className="muted small"> (not installed)</span>}
+            </label>
+          );
+        })}
+        {installed.length < SCRIPT_PACKS.length && (
+          <button className="link-button" onClick={onOpenPanel}>
+            Get more languages
+          </button>
+        )}
+      </div>
+    </details>
   );
 }

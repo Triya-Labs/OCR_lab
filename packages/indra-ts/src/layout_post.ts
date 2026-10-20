@@ -1,4 +1,4 @@
-// Ported from indra_ocr/layout_post.py (indra-ocr 0.3.1, https://github.com/datalab-to/indra).
+// Ported from indra_ocr/layout_post.py (indra-ocr 1.1.2, https://github.com/datalab-to/indra).
 // Modified from the original (Apache-2.0): numpy dtype semantics are reproduced
 // (float32 box arithmetic and medians, float64 where Python floats are used).
 // Logit matrices are row-major Float32Arrays: cls [n, BLOCK_CLASSES.length],
@@ -29,36 +29,6 @@ const ITEM = new RegExp(
 /** Lab extra: does a line open a list item (as List-Group blocks are split into items)? */
 export function isListItem(text: string): boolean {
   return ITEM.test(text);
-}
-
-// Python's \b is Unicode-aware: after a letter it means "no word character follows".
-const PLAIN_WORD = /^ [A-Za-z]{3,}(?![\p{L}\p{N}_])(?![_^{(])/u;
-
-/** Close $ math spans the recognizer left open. */
-export function balanceMath(text: string): string {
-  if (!text.includes('$')) return text;
-  const c = cps(text);
-  const out: string[] = [];
-  let inMath = false;
-  for (let i = 0; i < c.length; i++) {
-    const ch = c[i]!;
-    if (ch === '$') {
-      if (inMath) inMath = false;
-      else {
-        const ahead = c.slice(i + 1, i + 16).join('');
-        inMath = /[\\_^{]/.test(ahead) || ahead.includes('$');
-      }
-      out.push(ch);
-      continue;
-    }
-    if (inMath && ch === ' ' && PLAIN_WORD.test(c.slice(i).join(''))) {
-      out.push('$');
-      inMath = false;
-    }
-    out.push(ch);
-  }
-  if (inMath) out.push('$');
-  return out.join('');
 }
 
 /** Han, kana, CJK punctuation and fullwidth forms: written without spaces. */
@@ -367,9 +337,12 @@ export function pageBlocks(
 
 /**
  * Markdown for one page. `cells` maps a line to its table cells [(box, text)]
- * when the line holds several; `tab` builds tables from the heads.
+ * when the line holds several; `tab` builds tables from the heads. `pictures`
+ * [P, 4]: picture regions, each written as `![](picture-<k>)` before the first
+ * block below it that it overlaps horizontally.
  * Lab extra: `blockParts`, when given, receives each block's markdown in block
- * order ('' for dropped furniture); the page is its non-empty parts joined.
+ * order ('' for dropped furniture); the page is its non-empty parts joined,
+ * with the picture references slotted in.
  */
 export function pageMarkdown(
   boxes: Box[],
@@ -381,64 +354,105 @@ export function pageMarkdown(
   cells?: Map<number, [Box, string][]> | null,
   tab?: Float32Array[] | null,
   blockParts?: string[],
+  pictures?: Box[] | null,
 ): string {
   const n = boxes.length;
-  const parts: string[] = [];
+  let parts: string[] = [];
+  const partBoxes: [number, number, number, number][] = [];
   for (const blk of splitBlocks(order, same, n)) {
-    const c = blockClass(cls, blk);
-    const textsB = blk.map((i) => texts[i]!);
-    if ((c === HEADER || c === FOOTER) && !keepFurniture) {
-      blockParts?.push('');
-      continue;
+    const nParts = parts.length;
+    blockPart(parts, blk, boxes, texts, cls, keepFurniture, cells, tab);
+    if (parts.length > nParts) {
+      const b = blk.map((i) => boxes[i]!);
+      partBoxes.push([
+        Math.min(...b.map((x) => x[0]!)),
+        Math.min(...b.map((x) => x[1]!)),
+        Math.max(...b.map((x) => x[2]!)),
+        Math.max(...b.map((x) => x[3]!)),
+      ]);
     }
-    if (textsB.every((t) => WHOLE_MATH.test(pyStrip(t)))) {
-      // display equations
-      parts.push(textsB.map((t) => '$$' + pyStrip(t).slice(1, -1) + '$$').join('\n'));
-      blockParts?.push(parts[parts.length - 1]!);
-      continue;
-    }
-    if (c === SECTION) {
-      parts.push('## ' + joinLines(textsB));
-    } else if (
-      c === TABLE &&
-      blk.length > 1 &&
-      tab &&
-      headsPlausible(
-        blk.map((i) => boxes[i]!),
-        subTab(tab, n, blk),
-      )
-    ) {
-      parts.push(
-        tableHtmlHeads(
-          blk.map((i) => boxes[i]!),
-          textsB,
-          subTab(tab, n, blk),
-        ),
+    blockParts?.push(parts.length > nParts ? parts[parts.length - 1]! : '');
+  }
+  if (pictures && pictures.length) {
+    const slots = new Map<number, string[]>();
+    pictures.forEach((p, k) => {
+      const [x0, y0, x1, y1] = [p[0]!, p[1]!, p[2]!, p[3]!];
+      const cy = f32(f32(y0 + y1) / 2); // float32 array values
+      let at = partBoxes.findIndex(
+        ([bx0, by0, bx1, by1]) =>
+          f32(f32(by0 + by1) / 2) > cy && Math.min(x1, bx1) > Math.max(x0, bx0),
       );
-    } else if (c === TABLE && blk.length > 1) {
-      const cb: Box[] = [];
-      const ct: string[] = [];
-      for (const i of blk) {
-        const parts_ = cells?.get(i);
-        for (const [bx, tx] of parts_ && parts_.length
-          ? parts_
-          : [[boxes[i]!, texts[i]!] as const]) {
-          cb.push(Array.from({ length: 4 }, (_, k) => f32(bx[k]!))); // np.array(cb, np.float32)
-          ct.push(tx);
-        }
-      }
-      parts.push(tableHtml(cb, ct));
-    } else if (c === LIST) {
-      const items: string[][] = [];
-      for (const t of textsB) {
-        if (!items.length || ITEM.test(t)) items.push([t]);
-        else items[items.length - 1]!.push(t);
-      }
-      parts.push(items.map(joinLines).join('\n'));
-    } else {
-      parts.push(joinLines(textsB));
+      if (at < 0) at = parts.length;
+      if (!slots.has(at)) slots.set(at, []);
+      slots.get(at)!.push(`![](picture-${k})`);
+    });
+    const merged: string[] = [];
+    for (let j = 0; j <= parts.length; j++) {
+      merged.push(...(slots.get(j) ?? []));
+      if (j < parts.length) merged.push(parts[j]!);
     }
-    blockParts?.push(parts[parts.length - 1]!);
+    parts = merged;
   }
   return parts.filter((p) => p).join('\n\n');
+}
+
+/** Append one block's markdown to `parts` (nothing for dropped furniture). */
+function blockPart(
+  parts: string[],
+  blk: number[],
+  boxes: Box[],
+  texts: string[],
+  cls: ArrayLike<number>,
+  keepFurniture: boolean,
+  cells: Map<number, [Box, string][]> | null | undefined,
+  tab: Float32Array[] | null | undefined,
+): void {
+  const n = boxes.length;
+  const c = blockClass(cls, blk);
+  const textsB = blk.map((i) => texts[i]!);
+  if ((c === HEADER || c === FOOTER) && !keepFurniture) return;
+  if (textsB.every((t) => WHOLE_MATH.test(pyStrip(t)))) {
+    // display equations
+    parts.push(textsB.map((t) => '$$' + pyStrip(t).slice(1, -1) + '$$').join('\n'));
+    return;
+  }
+  if (c === SECTION) {
+    parts.push('## ' + joinLines(textsB));
+  } else if (
+    c === TABLE &&
+    blk.length > 1 &&
+    tab &&
+    headsPlausible(
+      blk.map((i) => boxes[i]!),
+      subTab(tab, n, blk),
+    )
+  ) {
+    parts.push(
+      tableHtmlHeads(
+        blk.map((i) => boxes[i]!),
+        textsB,
+        subTab(tab, n, blk),
+      ),
+    );
+  } else if (c === TABLE && blk.length > 1) {
+    const cb: Box[] = [];
+    const ct: string[] = [];
+    for (const i of blk) {
+      const parts_ = cells?.get(i);
+      for (const [bx, tx] of parts_ && parts_.length ? parts_ : [[boxes[i]!, texts[i]!] as const]) {
+        cb.push(Array.from({ length: 4 }, (_, k) => f32(bx[k]!))); // np.array(cb, np.float32)
+        ct.push(tx);
+      }
+    }
+    parts.push(tableHtml(cb, ct));
+  } else if (c === LIST) {
+    const items: string[][] = [];
+    for (const t of textsB) {
+      if (!items.length || ITEM.test(t)) items.push([t]);
+      else items[items.length - 1]!.push(t);
+    }
+    parts.push(items.map(joinLines).join('\n'));
+  } else {
+    parts.push(joinLines(textsB));
+  }
 }

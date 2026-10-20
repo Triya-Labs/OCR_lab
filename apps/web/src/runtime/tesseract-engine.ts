@@ -119,6 +119,7 @@ export function tessPageResult(
     note: TESSERACT_ENGINE_ID,
     rotation: 0,
     skew: 0,
+    vertical: false,
     lines,
     blocks,
     markdown: blocks.map((b) => b.markdown).join('\n\n'),

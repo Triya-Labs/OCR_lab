@@ -9,7 +9,9 @@ import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
 import { devicePlan } from './runtime/ocr';
 import { DEFAULT_OPTIONS as ENGINE_DEFAULTS } from '@ocr-lab/engine-api';
-import { TopBar, type UiOptions, DEFAULT_UI_OPTIONS } from './ui/TopBar';
+import { TopBar, type UiOptions, DEFAULT_UI_OPTIONS, runScripts } from './ui/TopBar';
+import { INDRA_CORE, INDRA_MATH, installedScripts } from './scripts';
+import { UnroutedBanner } from './ui/UnroutedBanner';
 import { parsePageRange } from './page-range';
 import { OfflinePanel } from './ui/OfflinePanel';
 import { DocumentPane } from './ui/DocumentPane';
@@ -107,7 +109,8 @@ export function App() {
     setSel(block === null ? null : { page: p, block });
     if (block !== null) setPage(p);
   }, []);
-  const coreInstalled = complete('indra-core@v3.1');
+  const coreInstalled = complete(INDRA_CORE);
+  const scriptsInstalled = installedScripts(complete);
   const tesseractInstalled = complete('runtime-tesseract@7.0.0');
   const engineId = options.engine === 'tesseract' && tesseractInstalled ? 'tesseract' : 'indra';
   const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
@@ -122,7 +125,7 @@ export function App() {
           : null;
   const onRun = () => {
     if (doc.status !== 'open' || !file || !range || 'error' in range) return;
-    const { pages: _, ...engine } = options;
+    const { pages: _, scripts: __, ...engine } = options;
     void ocr.run(
       file,
       doc.password,
@@ -131,8 +134,8 @@ export function App() {
         ...ENGINE_DEFAULTS,
         ...engine,
         engine: engineId,
-        math: options.math && complete('indra-math@v3.1'),
-        cjk: options.cjk && complete('indra-cjk@v3.1'),
+        math: options.math && complete(INDRA_MATH),
+        scripts: runScripts(options, scriptsInstalled),
         maxPagePixels: devicePlan().maxPagePixels,
       },
       range.pages,
@@ -153,8 +156,8 @@ export function App() {
         onFile={onFile}
         options={options}
         onOptions={setOptions}
-        cjkInstalled={complete('indra-cjk@v3.1')}
-        mathInstalled={complete('indra-math@v3.1')}
+        scriptsInstalled={scriptsInstalled}
+        mathInstalled={complete(INDRA_MATH)}
         tesseractInstalled={tesseractInstalled}
         offlineReady={shellReady && requiredInstalled}
         onOpenPanel={() => setPanelOpen(true)}
@@ -179,6 +182,14 @@ export function App() {
         <div className="banner" role="status">
           {shareMessage}
         </div>
+      )}
+      {active && (
+        <UnroutedBanner
+          run={active}
+          packs={packs}
+          enabled={options.scripts}
+          onEnable={(g) => setOptions((o) => ({ ...o, scripts: { ...o.scripts, [g]: true } }))}
+        />
       )}
       {!requiredInstalled && (
         <div className="banner info" role="status">

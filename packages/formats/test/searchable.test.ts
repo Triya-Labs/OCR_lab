@@ -13,9 +13,9 @@ import type { PageResult } from '@ocr-lab/engine-api';
 import { fixtureBytes, fixtures, sha256 } from '@ocr-lab/golden';
 import { Pdfium, type PdfDocument } from '@ocr-lab/pdfium';
 import { glyphlessFont } from '../src/glyphless';
-import { needsLayer, searchablePdf, unturn } from '../src/searchable';
+import { drawnText, needsLayer, searchablePdf, unturn } from '../src/searchable';
 import { RESULT_CASES } from './cases';
-import { recorded } from './helpers';
+import { page as synthPage, recorded } from './helpers';
 
 const require = createRequire(import.meta.url);
 let pdfium: Pdfium;
@@ -183,6 +183,71 @@ describe('searchable PDF', () => {
     doc.close();
     expect(stats).toEqual({ pages: 0, lines: 0, covered: 0 });
     expect(pdf.length).toBeGreaterThan(0);
+  });
+});
+
+describe('searchable PDF: right-to-left and vertical lines', () => {
+  /** An OCR page of scan-article with these lines (render pixels at scale 2). */
+  function run(lines: { box: number[]; text: string }[], vertical = false): PageResult {
+    const doc = open('scan-article');
+    const pg = doc.page(0);
+    const [widthPt, heightPt] = pg.size();
+    pg.close();
+    doc.close();
+    return synthPage(0, [], {
+      size: { widthPt, heightPt, renderScale: 2 },
+      vertical,
+      lines: lines.map((l) => ({ ...l, conf: 0.9 })),
+    });
+  }
+
+  function readBack(p: PageResult): string[] {
+    const doc = open('scan-article');
+    const { pdf, stats } = searchablePdf(doc, [p]);
+    doc.close();
+    expect(stats.lines).toBe(p.lines.length);
+    const after = open('scan-article', pdf);
+    try {
+      return p.lines.map((l) => {
+        const [left, top, right, bottom] = lineRect(after, p, l.box);
+        const pg = after.page(0);
+        const tp = pg.textPage();
+        try {
+          return tp.boundedText(left - 1, top + 1, right + 1, bottom - 1);
+        } finally {
+          pg.close();
+        }
+      });
+    } finally {
+      after.close();
+    }
+  }
+
+  it('writes RTL lines in visual order; PDFium reads them back in logical order', () => {
+    const texts = [
+      'مرحبا بالعالم',
+      'السعر 120 دينار (تقريبا)',
+      'שלום עולם',
+      'abc عربي def',
+      'Plain Latin line',
+    ];
+    expect(drawnText('abc')).toBe('abc');
+    expect(drawnText('שלום')).toBe('םולש');
+    const p = run(texts.map((text, k) => ({ box: [100, 100 + 60 * k, 900, 140 + 60 * k], text })));
+    expect(readBack(p).map(squash)).toEqual(texts.map(squash));
+  });
+
+  it('runs the text of a vertical page down each column', () => {
+    const texts = ['縦書きの文章です', '二行目の列'];
+    // Columns right to left, as vertical Japanese reads: tall, narrow boxes.
+    const p = run(
+      texts.map((text, k) => ({
+        box: [700 - 60 * k, 100, 740 - 60 * k, 100 + 50 * text.length],
+        text,
+      })),
+      true,
+    );
+    expect(readBack(p).map(squash)).toEqual(texts);
   });
 });
 

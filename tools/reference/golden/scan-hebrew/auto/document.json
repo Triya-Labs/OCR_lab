@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-hebrew",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "79456d68e3de4ea1ae2af187b0cf0b3b79121d4b5a15d29c7e936884a8b2eaeb",
+ "pages": 1
+}

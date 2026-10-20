@@ -2,9 +2,9 @@
 // 5.0.0 (the reference's build) bit for bit where its code is portable:
 //   resize       INTER_AREA / INTER_LINEAR on uint8 (resize.cpp, C paths; the IPP
 //                path is off for these, since cv::ipp::useIPP_NotExact() is false)
-//   warpAffine   INTER_LINEAR, uint8 BORDER_REPLICATE and float32 BORDER_CONSTANT
-//                (warp_kernels.simd.hpp; see WARP_SIMD_LANES)
-//   connectedComponentsWithStats, connectivity 4
+//   warpAffine   INTER_LINEAR, uint8 BORDER_REPLICATE, uint8 and float32
+//                BORDER_CONSTANT (warp_kernels.simd.hpp; see WARP_SIMD_LANES)
+//   connectedComponentsWithStats, connectivity 4 and 8
 //   getRotationMatrix2D, np.rot90
 // Ported from OpenCV (Apache-2.0); see docs/indra-pwa/04-python-to-ts-port-map.md §2.
 
@@ -163,14 +163,20 @@ function resizeArea(src: GrayU8, dw: number, dh: number, scaleX: number, scaleY:
   const sum = new Float32Array(dw);
   const { di: xdi, si: xsi, alpha: xal, n: xn } = xt;
   let prevDy = yt.di[0]!;
+  let prevSi = -1;
   for (let j = 0; j < yt.n; j++) {
     const beta = yt.alpha[j]!;
     const dy = yt.di[j]!;
-    const rowOff = yt.si[j]! * sw;
-    buf.fill(0);
-    for (let k = 0; k < xn; k++) {
-      const d = xdi[k]!;
-      buf[d] = f32(buf[d]! + f32(S[rowOff + xsi[k]!]! * xal[k]!));
+    const si = yt.si[j]!;
+    if (si !== prevSi) {
+      // the horizontal pass of a source row (shared by the two rows it straddles)
+      const rowOff = si * sw;
+      buf.fill(0);
+      for (let k = 0; k < xn; k++) {
+        const d = xdi[k]!;
+        buf[d] = f32(buf[d]! + f32(S[rowOff + xsi[k]!]! * xal[k]!));
+      }
+      prevSi = si;
     }
     if (dy !== prevDy) {
       store(prevDy);
@@ -441,6 +447,212 @@ export function warpAffineF32Constant(
   return { width: w, height: h, data: out };
 }
 
+/**
+ * cv2.warpAffine(src, M, (w, h)) on uint8 (INTER_LINEAR, BORDER_CONSTANT 0).
+ * With `rowSums` (length h), nothing is written: each output row's pixel sum
+ * (`r.sum(1)`, exact integers) goes there instead (estimate_skew's profile).
+ */
+export function warpAffineU8Constant(
+  src: GrayU8,
+  M: readonly number[],
+  lanes = WARP_SIMD_LANES,
+  rowSums?: Float64Array,
+): GrayU8 {
+  const { width: w, height: h, data: S } = src;
+  const out = rowSums ? null : new Uint8Array(w * h);
+  const { m, vecEnd } = warpSetup(w, M, lanes);
+  const [m0, m1, m2, m3, m4, m5] = m;
+  const wi = w - 1;
+  const hi = h - 1;
+  for (let y = 0; y < h; y++) {
+    const ym1 = f32(y * m1);
+    const ym4 = f32(y * m4);
+    const Mx = f32(ym1 + m2);
+    const My = f32(ym4 + m5);
+    let sum = 0;
+    for (let x = 0; x < w; x++) {
+      let sx: number, sy: number;
+      if (x < vecEnd) {
+        sx = f32(m0 * x + Mx);
+        sy = f32(m3 * x + My);
+      } else {
+        sx = f32(f32(x * m0 + ym1) + m2);
+        sy = f32(f32(x * m3 + ym4) + m5);
+      }
+      const ix = Math.floor(sx);
+      const iy = Math.floor(sy);
+      let t: number;
+      if (ix >= 0 && iy >= 0 && ix < wi && iy < hi) {
+        // All four taps inside (most pixels): the same arithmetic without the checks.
+        const r = iy * w + ix;
+        const q00 = S[r]!;
+        const q01 = S[r + 1]!;
+        const q10 = S[r + w]!;
+        const q11 = S[r + w + 1]!;
+        if ((q00 | q01 | q10 | q11) === 0) continue; // blank paper: exactly 0
+        const fx = f32(sx - ix);
+        const fy = f32(sy - iy);
+        const u0 = f32(fx * (q01 - q00) + q00);
+        const u1 = f32(fx * (q11 - q10) + q10);
+        t = f32(fy * f32(u1 - u0) + u0);
+      } else if (ix < -1 || ix >= w || iy < -1 || iy >= h) {
+        continue; // fully outside: all four taps are border zeros
+      } else {
+        const fx = f32(sx - ix);
+        const fy = f32(sy - iy);
+        const in0 = iy >= 0;
+        const in1 = iy + 1 < h;
+        const inL = ix >= 0;
+        const inR = ix + 1 < w;
+        const r0 = iy * w;
+        const r1 = r0 + w;
+        const p00 = in0 && inL ? S[r0 + ix]! : 0;
+        const p01 = in0 && inR ? S[r0 + ix + 1]! : 0;
+        const p10 = in1 && inL ? S[r1 + ix]! : 0;
+        const p11 = in1 && inR ? S[r1 + ix + 1]! : 0;
+        const v0 = f32(fx * (p01 - p00) + p00);
+        const v1 = f32(fx * (p11 - p10) + p10);
+        t = f32(fy * f32(v1 - v0) + v0);
+      }
+      // round half to even (t is in [0, 255]: no saturation)
+      let v = Math.floor(t + 0.5);
+      if (v - t === 0.5 && (v & 1) === 1) v--;
+      if (out) out[y * w + x] = v;
+      else sum += v;
+    }
+    if (rowSums) rowSums[y] = sum;
+  }
+  return { width: w, height: h, data: out ?? new Uint8Array(0) };
+}
+
+/**
+ * For each source pixel (x, y): the first column x' >= x where the row pair
+ * (y, y + 1) holds ink (non-zero), or w. A bilinear sample whose top-left tap
+ * is (ix, iy) is exactly 0 when next[iy * w + ix] > ix + 1.
+ */
+function nextInk(src: GrayU8): Int32Array {
+  const { width: w, height: h, data: S } = src;
+  const next = new Int32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const r = y * w;
+    const r1 = y + 1 < h ? r + w : -1;
+    let n = w;
+    for (let x = w - 1; x >= 0; x--) {
+      if (S[r + x]! || (r1 >= 0 && S[r1 + x]!)) n = x;
+      next[r + x] = n;
+    }
+  }
+  return next;
+}
+
+const NEXT_INK = new WeakMap<Uint8Array, Int32Array>();
+const SKIP_EPS = 1e-3; // sample-position slack for the skips (pixels)
+
+/**
+ * The row sums of cv2.warpAffine(src, M, (w, h)) on uint8 (INTER_LINEAR,
+ * BORDER_CONSTANT 0): `r.sum(1)`, exactly as warpAffineU8Constant's, but
+ * without evaluating the pixels that are certainly 0 (sampled outside the
+ * page or on blank paper). Each skip stops a pixel short of where a real-valued
+ * sample position could reach ink, so float32 rounding cannot hide a pixel.
+ */
+export function warpRowSumsU8(
+  src: GrayU8,
+  M: readonly number[],
+  rowSums: Float64Array,
+  lanes = WARP_SIMD_LANES,
+): Float64Array {
+  const { width: w, height: h, data: S } = src;
+  let next = NEXT_INK.get(S);
+  if (!next) NEXT_INK.set(S, (next = nextInk(src)));
+  const { m, vecEnd } = warpSetup(w, M, lanes);
+  const [m0, m1, m2, m3, m4, m5] = m;
+  const wi = w - 1;
+  const hi = h - 1;
+  for (let y = 0; y < h; y++) {
+    const ym1 = f32(y * m1);
+    const ym4 = f32(y * m4);
+    const Mx = f32(ym1 + m2);
+    const My = f32(ym4 + m5);
+    // x range where the sample can touch the page: sx in [-1, w), sy in [-1, h),
+    // widened by SKIP_EPS (float32 rounding of a coordinate under 2^11 is < 2^-12)
+    let lo = 0;
+    let hiX = w - 1;
+    for (const [k, c, top] of [
+      [m0, Mx, w],
+      [m3, My, h],
+    ] as const) {
+      if (k > 0) {
+        lo = Math.max(lo, Math.floor((-1 - SKIP_EPS - c) / k) - 1);
+        hiX = Math.min(hiX, Math.ceil((top + SKIP_EPS - c) / k) + 1);
+      } else if (k < 0) {
+        lo = Math.max(lo, Math.floor((top + SKIP_EPS - c) / k) - 1);
+        hiX = Math.min(hiX, Math.ceil((-1 - SKIP_EPS - c) / k) + 1);
+      } else if (!(c >= -1 - SKIP_EPS && c < top + SKIP_EPS)) hiX = -1;
+    }
+    let sum = 0;
+    for (let x = lo; x <= hiX; x++) {
+      let sx: number, sy: number;
+      if (x < vecEnd) {
+        sx = f32(m0 * x + Mx);
+        sy = f32(m3 * x + My);
+      } else {
+        sx = f32(f32(x * m0 + ym1) + m2);
+        sy = f32(f32(x * m3 + ym4) + m5);
+      }
+      const ix = Math.floor(sx);
+      const iy = Math.floor(sy);
+      let t: number;
+      if (ix >= 0 && iy >= 0 && ix < wi && iy < hi) {
+        const r = iy * w + ix;
+        const nx = next[r]!;
+        if (nx > ix + 1) {
+          // Blank taps: skip while the sample stays on this row pair, left of the ink.
+          if (m0 > 0) {
+            let xe = (nx - 1 - SKIP_EPS - Mx) / m0; // sx < nx - 1 keeps the taps blank
+            if (m3 > 0) xe = Math.min(xe, (iy + 1 - SKIP_EPS - My) / m3);
+            else if (m3 < 0) xe = Math.min(xe, (iy + SKIP_EPS - My) / m3);
+            const xs = Math.ceil(xe) - 1; // the last x strictly before xe
+            if (xs > x) x = xs;
+          }
+          continue;
+        }
+        const q00 = S[r]!;
+        const q01 = S[r + 1]!;
+        const q10 = S[r + w]!;
+        const q11 = S[r + w + 1]!;
+        const fx = f32(sx - ix);
+        const fy = f32(sy - iy);
+        const u0 = f32(fx * (q01 - q00) + q00);
+        const u1 = f32(fx * (q11 - q10) + q10);
+        t = f32(fy * f32(u1 - u0) + u0);
+      } else if (ix < -1 || ix >= w || iy < -1 || iy >= h) {
+        continue;
+      } else {
+        const fx = f32(sx - ix);
+        const fy = f32(sy - iy);
+        const in0 = iy >= 0;
+        const in1 = iy + 1 < h;
+        const inL = ix >= 0;
+        const inR = ix + 1 < w;
+        const r0 = iy * w;
+        const r1 = r0 + w;
+        const p00 = in0 && inL ? S[r0 + ix]! : 0;
+        const p01 = in0 && inR ? S[r0 + ix + 1]! : 0;
+        const p10 = in1 && inL ? S[r1 + ix]! : 0;
+        const p11 = in1 && inR ? S[r1 + ix + 1]! : 0;
+        const v0 = f32(fx * (p01 - p00) + p00);
+        const v1 = f32(fx * (p11 - p10) + p10);
+        t = f32(fy * f32(v1 - v0) + v0);
+      }
+      let v = Math.floor(t + 0.5);
+      if (v - t === 0.5 && (v & 1) === 1) v--;
+      sum += v;
+    }
+    rowSums[y] = sum;
+  }
+  return rowSums;
+}
+
 /** np.rot90(img, k): k quarter turns counter-clockwise (negative k: clockwise). */
 export function rot90(src: GrayU8, k: number): GrayU8 {
   const t = ((k % 4) + 4) % 4;
@@ -526,6 +738,98 @@ export function connectedComponents4(mask: Uint8Array, width: number, height: nu
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
       const l = labels[i] ? final[labels[i]!]! : 0;
+      labels[i] = l;
+      const s = l * 5;
+      if (x < stats[s]!) stats[s] = x;
+      if (y < stats[s + 1]!) stats[s + 1] = y;
+      if (x > stats[s + 2]!) stats[s + 2] = x;
+      if (y > stats[s + 3]!) stats[s + 3] = y;
+      stats[s + 4]!++;
+    }
+  }
+  for (let l = 0; l < n; l++) {
+    const s = l * 5;
+    if (stats[s + 4] === 0) {
+      stats[s] = stats[s + 1] = stats[s + 2] = stats[s + 3] = 0;
+      continue;
+    }
+    stats[s + 2] = stats[s + 2]! - stats[s]! + 1;
+    stats[s + 3] = stats[s + 3]! - stats[s + 1]! + 1;
+  }
+  return { n, labels, stats };
+}
+
+/**
+ * cv2.connectedComponentsWithStats(mask, connectivity=8). OpenCV labels
+ * 8-connectivity block-wise (BBDT / Spaghetti: 2x2 blocks, block rows top to
+ * bottom, blocks left to right), so a component's label follows the first 2x2
+ * block that holds one of its pixels. Labels and stats are in that order.
+ */
+export function connectedComponents8(mask: Uint8Array, width: number, height: number): Components {
+  const raw = new Int32Array(width * height);
+  const parent: number[] = [0];
+  const find = (a: number): number => {
+    while (parent[a]! !== a) {
+      parent[a] = parent[parent[a]!]!;
+      a = parent[a]!;
+    }
+    return a;
+  };
+  const union = (a: number, b: number): number => {
+    const ra = find(a);
+    const rb = find(b);
+    const r = Math.min(ra, rb);
+    parent[ra] = r;
+    parent[rb] = r;
+    return r;
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (!mask[i]) continue;
+      let l = 0;
+      const nb = [
+        y > 0 && x > 0 ? raw[i - width - 1]! : 0,
+        y > 0 ? raw[i - width]! : 0,
+        y > 0 && x + 1 < width ? raw[i - width + 1]! : 0,
+        x > 0 ? raw[i - 1]! : 0,
+      ];
+      for (const q of nb) if (q) l = l ? union(l, q) : find(q);
+      if (!l) {
+        l = parent.length;
+        parent.push(l);
+      }
+      raw[i] = l;
+    }
+  }
+  // Order of the components: the first 2x2 block (block-raster order) holding a pixel.
+  const firstBlock = new Map<number, number>();
+  const bw = Math.ceil(width / 2);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const l = raw[y * width + x]!;
+      if (!l) continue;
+      const r = find(l);
+      const blk = (y >> 1) * bw + (x >> 1);
+      const cur = firstBlock.get(r);
+      if (cur === undefined || blk < cur) firstBlock.set(r, blk);
+    }
+  }
+  const roots = [...firstBlock.keys()].sort((a, b) => firstBlock.get(a)! - firstBlock.get(b)!);
+  const final = new Map<number, number>(roots.map((r, k) => [r, k + 1]));
+  const n = roots.length + 1;
+  const labels = new Int32Array(width * height);
+  const stats = new Int32Array(n * 5);
+  for (let l = 0; l < n; l++) {
+    stats[l * 5] = width;
+    stats[l * 5 + 1] = height;
+    stats[l * 5 + 2] = -1;
+    stats[l * 5 + 3] = -1;
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const l = raw[i] ? final.get(find(raw[i]!))! : 0;
       labels[i] = l;
       const s = l * 5;
       if (x < stats[s]!) stats[s] = x;

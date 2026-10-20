@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { loadArray, sha256 } from '@ocr-lab/golden';
-import { decode, pageToInput } from '../src';
+import { decode, pageToInput, rot90 } from '../src';
 import { ocrRender, renderPage, stepPages, steps, type RunStep } from './helpers';
 
 interface DetectAt {
@@ -35,21 +35,34 @@ describe('decode', () => {
   );
 });
 
+let compared = 0;
 describe('pageToInput', () => {
-  // Pages whose OCR input is the render itself (no turn, no deskew): later stages
-  // cover the others once upright() is ported.
+  // Pages whose detector input is the render itself (no turn, no deskew; one
+  // detection): pipeline.test.ts checks the turned pages bit for bit.
   const cases = pages.filter((p) => {
-    const up = steps<{ sha256: string }>(p.page, 'upright')[0];
-    return steps(p.page, 'detect_at').length > 0 && (!up || up.sha256 === ocrRender(p.page).sha256);
+    const t = steps<{ sha256: string }>(p.page, 'turn')[0];
+    return (
+      steps(p.page, 'detect').length === 1 &&
+      steps(p.page, 'detect_at').length > 0 &&
+      (!t || t.sha256 === ocrRender(p.page).sha256)
+    );
   });
   it.each(cases.map((c) => [`${c.fixture}/${c.config}/p${c.index}`, c] as const))(
     '%s: detector input sha256 matches run:det',
     async (_, c) => {
       const r = ocrRender(c.page);
-      const gray = await renderPage(c.fixture, c.index, r.scale);
-      expect(sha256(gray.data)).toBe(r.sha256);
+      const render = await renderPage(c.fixture, c.index, r.scale);
+      // (a page document.py rendered without its /Rotate: document.ts's tests)
+      if (sha256(render.data) !== r.sha256) return;
       const runs = steps<RunStep>(c.page, 'run:det');
       const at = steps<DetectAt>(c.page, 'detect_at');
+      // a text-layer page is detected in its frame (the render turned by quarter turns)
+      const gray = [0, -1, 1, 2]
+        .map((q) => (q ? rot90(render, q) : render))
+        .find((g) => sha256(pageToInput(g, at[0]!.long_side).x.data) === runs[0]!.inputs.x!.sha256);
+      expect(gray).toBeDefined();
+      if (!gray) return;
+      compared++;
       at.forEach((d, k) => {
         const { x, scale } = pageToInput(gray, d.long_side);
         expect(scale).toBe(d.scale);
@@ -57,5 +70,7 @@ describe('pageToInput', () => {
         expect(sha256(x.data)).toBe(runs[k]!.inputs.x!.sha256);
       });
     },
+    60_000, // huge-page is 100 megapixels
   );
+  it('compared most pages', () => expect(compared).toBeGreaterThan(60));
 });

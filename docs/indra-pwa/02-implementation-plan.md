@@ -548,6 +548,45 @@ of the service worker's precache.
 **Not done here** (lab/bench/HANDOFF.md): an OmniParseBench (or other public)
 subset, Tesseract orientation detection, the candidate adapters.
 
+## S11: Indra OCR 1.1 ✅
+
+Upgrade from indra-ocr 0.3.1 + models v3.1 to **indra-ocr 1.1.2 + models
+v1.1.0** (HF tag v1.1.0 @ `a1283c4b`). What changed upstream, the packs, the
+contract and the gates: [06-indra-1.1-upgrade.md](06-indra-1.1-upgrade.md).
+
+**Delivered**
+- Oracle: model sets core / scripts / math; configs `auto-scripts` and
+  `ocr-scripts` replace the CJK ones; recorder steps for routing, the LM beam
+  search, tidy lines, vertical and sideways pages, the legacy-font check; 13 new
+  fixtures (Arabic, Hebrew, world scripts, Korean, vertical Japanese, sideways
+  tables, dark lines and leaders, 30° tilt, characters above U+FFFF, a legacy
+  Hindi font). `--check` reproduces every file; coverage 43/43 branches.
+- Port: four recognizers routed by script.onnx (unsure lines read twice), the
+  tall-window recognizer, `lm.ts` (n-gram LM from the `.npz`, CTC prefix beam
+  search), `rtl.ts`, ±45° deskew, vertical and right-to-left pages,
+  `tidy_lines`, light-on-dark lines, pictures (dormant: det.onnx v1.1.0 has no
+  picture channel); text layer: surrogate pairs, quarter turns, sideways and
+  vertical layers, visual-order RTL, the legacy-font check; PDFium
+  `setRotation`.
+- App: packs `indra-{core,cjk,rtl,world,math}@v1.1` with a cache migration
+  (unchanged files move without a download, v3.1 models are deleted); script
+  packs per language in Settings and the Options bar; a banner offers the
+  missing pack when a page shows lines of its script (`Page.unroutedGroups`,
+  a lab extra); vertical pages, RTL text in the viewer, DOCX/HTML/searchable
+  PDF; Picture blocks in every format; About shows 1.1.0.
+
+**Verified**: `pnpm parity` 133/133 rows at 1.0 (compare.py agrees); Vitest
+1252 tests; `pnpm e2e` 24 passed (offline, incl. script packs and the banner)
+and the network pull from the pinned HF commit; `lab/bench` S11 (median OCR
+page 1.32 s → 1.03 s in the browser pipeline).
+
+**Found**: V8's `Math.exp`/`Math.log` differ from glibc in the last bit, enough
+to flip close beams (glibc's routines are ported); the vertical Japanese scan is
+detected as vertical but rec_cjk reads its columns under the confidence floor
+(Python too); the legacy-font check needs a group recognizer; PDFium WASM and
+pypdfium2 place neutral punctuation differently in visual-order RTL layers
+(port map §9).
+
 ## Cross-cutting conventions
 
 - **Pinned versions everywhere.** Upgrading Indra means bumping the pack +
@@ -563,7 +602,8 @@ subset, Tesseract orientation detection, the candidate adapters.
    through Workers Builds. The R2 bucket is `indra-lab-packs`. Setup steps:
    [05-deployment.md](05-deployment.md).
 2. **React** for the UI.
-3. **Chinese** is an optional download (`indra-cjk@v3.1`, 9 MB). The default
-   install covers Latin/Cyrillic/Greek/Devanagari/Bengali OCR plus any-script
-   digital text layers.
+3. **Scripts** are optional downloads (S11: `indra-cjk@v1.1` 29 MB,
+   `indra-rtl@v1.1` 5 MB, `indra-world@v1.1` 17 MB; S0–S10: `indra-cjk@v3.1`).
+   The default install covers Latin/Cyrillic/Greek OCR plus any-script digital
+   text layers; the app offers a pack when a page shows lines of its script.
 4. **Desktops first** for performance work and testing.

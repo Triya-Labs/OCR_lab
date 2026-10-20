@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-toc",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "7cda7ae9cf08d4c575d226aca49a12639356fe7151082aa105491029e34f680e",
+ "pages": 1
+}

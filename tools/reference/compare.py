@@ -4,7 +4,7 @@ The candidate has the same layout as golden/ (`<fixture>/<config>/page-<i>.json`
 with at least a "final" object, plus `document.json`). The TypeScript port writes
 that layout in S4/S5, and the lab bench uses this script too.
 
-    .venv/bin/python -I compare.py CANDIDATE_DIR [--golden golden] [--configs ocr,ocr-cjk] [--json report.json]
+    .venv/bin/python -I compare.py CANDIDATE_DIR [--golden golden] [--configs ocr,ocr-scripts] [--json report.json]
     .venv/bin/python -I compare.py golden --self-test        # golden vs itself, then vs a degraded copy
 
 Gates per page (docs/indra-pwa/01-architecture.md §10):
@@ -12,7 +12,7 @@ Gates per page (docs/indra-pwa/01-architecture.md §10):
     boxes     share of golden lines matched by a candidate box, IoU>=0.98 >= 0.99
     labels    share of matched lines with the same block label           >= 0.98
     markdown  similarity of whitespace-normalized markdown               >= 0.98
-    exact     source, rotation and note identical (and the same InputError)
+    exact     source, rotation, vertical and note identical (and the same InputError)
 """
 
 from __future__ import annotations
@@ -95,7 +95,8 @@ def score_page(g: dict, c: dict) -> dict:
         "boxes": len(good) / len(g["lines"]) if g["lines"] else (1.0 if not c["lines"] else 0.0),
         "labels": same_label / len(good) if good else 1.0,
         "markdown": similarity(norm_md(g.get("markdown")), norm_md(c.get("markdown"))),
-        "exact": g["source"] == c["source"] and g["rotation"] == c["rotation"] and g["note"] == c["note"],
+        "exact": g["source"] == c["source"] and g["rotation"] == c["rotation"] and g["note"] == c["note"]
+        and g.get("vertical", False) == c.get("vertical", False),
         "lines": [len(g["lines"]), len(c["lines"])],
     }
 
@@ -172,7 +173,7 @@ def main() -> None:
     ap.add_argument("--golden", type=Path, default=HERE / "golden")
     ap.add_argument("--json", type=Path, help="write the per-page report here")
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--configs", help="comma-separated configs to score, e.g. ocr,ocr-cjk (default: all)")
+    ap.add_argument("--configs", help="comma-separated configs to score, e.g. ocr,ocr-scripts (default: all)")
     a = ap.parse_args()
     golden = load_tree(a.golden)
     if a.configs:

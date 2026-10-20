@@ -3,13 +3,20 @@ import type { DocumentResult, EngineOptions, PageResult } from '@ocr-lab/engine-
 import { devicePlan, getPool, type PlanSource } from '../runtime/ocr';
 import { getSettings } from '../settings';
 import { saveRun, type HistoryRecord } from '../history';
+import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
+import { TESSERACT_ENGINE_ID } from '../runtime/tesseract-engine';
 
 export type OcrRun = DocumentResult & { order: number[] };
 
-/** What a run was started with: the file, the pool shape, when. */
+/** What a run was started with: the file, the engine, the pool shape, when. */
 export interface RunInfo {
   fileName: string;
   fileSize: number;
+  /**
+   * The engine and model version that read it (e.g. indra-ocr@1.1.2+models-v1.1.0).
+   * Missing in runs saved before S11, which were all Indra 0.3.1 or Tesseract.
+   */
+  engine?: string;
   options: EngineOptions;
   workers: number;
   threads: number;
@@ -67,6 +74,7 @@ export function useOcr() {
       const info: RunInfo = {
         fileName: file.name,
         fileSize: file.size,
+        engine: options.engine === 'tesseract' ? TESSERACT_ENGINE_ID : INDRA_ENGINE_ID,
         options,
         workers: Math.min(plan.workers, order.length),
         threads: plan.threadsPerWorker,

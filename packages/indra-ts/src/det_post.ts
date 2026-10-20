@@ -1,4 +1,4 @@
-// Ported from indra_ocr/det_post.py (indra-ocr 0.3.1, https://github.com/datalab-to/indra).
+// Ported from indra_ocr/det_post.py (indra-ocr 1.1.2, unchanged since 0.3.1, https://github.com/datalab-to/indra).
 // Modified from the original (Apache-2.0): inference only (page_to_input, decode);
 // encode_targets (training) is not ported. numpy dtype semantics are reproduced
 // (float32 maps, float64 bincount sums), so boxes match given the same det output.

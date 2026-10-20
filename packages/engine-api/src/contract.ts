@@ -9,6 +9,14 @@ export type Mode = 'auto' | 'ocr' | 'text';
 /** The lab's engines (S10): Indra OCR, and Tesseract to compare with. */
 export type EngineId = 'indra' | 'tesseract';
 
+/**
+ * Indra's script groups with their own recognizer (and pack): Chinese, Japanese
+ * and Korean; right-to-left scripts; Indic, Southeast Asian and other scripts.
+ * Latin, Cyrillic and Greek are read by the core recognizer (group "base").
+ */
+export const SCRIPT_GROUPS = ['cjk', 'rtl', 'world'] as const;
+export type ScriptGroup = (typeof SCRIPT_GROUPS)[number];
+
 /** Options mirror indra-ocr's Python API one to one, plus lab-only extras. */
 export interface EngineOptions {
   /** Which engine reads the pages (default Indra). Tesseract uses only dpi and maxPagePixels. */
@@ -16,14 +24,16 @@ export interface EngineOptions {
   mode: Mode;
   /** Render resolution for OCR and detection (Python default 200). */
   dpi: number;
-  /** Keep the PDF content order when it is coherent. */
-  pdfOrder: boolean;
   /** OCR detected lines that hold no text-layer characters. */
   imageOcr: boolean;
   /** Keep page headers and footers in the markdown. */
   furniture: boolean;
-  /** Route lines with Chinese characters to the CJK recognizer (needs the CJK pack). */
-  cjk: boolean;
+  /**
+   * The script recognizers to load (each needs its pack): lines the script
+   * classifier routes to a group are read by that group's recognizer. Python
+   * loads every group it has downloaded (its default download has all three).
+   */
+  scripts: ScriptGroup[];
   /** Math as LaTeX (S9; needs the math pack). */
   math: boolean;
   /**
@@ -36,10 +46,9 @@ export interface EngineOptions {
 export const DEFAULT_OPTIONS: EngineOptions = {
   mode: 'auto',
   dpi: 200,
-  pdfOrder: true,
   imageOcr: true,
   furniture: false,
-  cjk: false,
+  scripts: [],
   math: false,
   maxPagePixels: 100e6,
 };
@@ -54,11 +63,23 @@ export interface PageResult {
   note: string;
   rotation: number;
   skew: number;
+  /**
+   * Vertical columns (Chinese, Japanese) read as lines: boxes are on the page as
+   * it is (rotation stays 0), each line a column read top to bottom.
+   */
+  vertical: boolean;
+  /**
+   * Lab extra (not in Python, no effect on the output): lines the script
+   * classifier gave to a group whose recognizer was not loaded, by group (they
+   * were read by the core recognizer), e.g. { rtl: 12 }.
+   */
+  unroutedGroups?: Partial<Record<ScriptGroup, number>>;
   /** Reading order; boxes in page pixels (at renderScale). */
   lines: { box: number[]; text: string; conf: number }[];
   /**
    * Layout blocks in reading order; lineIdx indexes `lines`; markdown is the
    * block's part of the page markdown ('' when it is left out, e.g. furniture).
+   * A 'Picture' block (a figure region) has no lines and empty text.
    */
   blocks: { label: string; bbox: number[]; text: string; lineIdx: number[]; markdown: string }[];
   markdown: string;
@@ -84,6 +105,7 @@ export function errorPage(index: number, error: unknown): PageResult {
     note: `${e.name}: ${e.message}`,
     rotation: 0,
     skew: 0,
+    vertical: false,
     lines: [],
     blocks: [],
     markdown: '',
