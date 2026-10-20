@@ -40,7 +40,7 @@ type RawPack = Omit<Pack, 'upstream' | 'license' | 'origin'> & {
 const upstreams: Record<string, Upstream> = data.upstreams;
 const rawPacks = data.packs as RawPack[];
 
-/** datalab-to/indra-ocr at tag v3.1: the model set indra-ocr 0.3.1 pins. */
+/** datalab-to/indra-ocr at tag v1.1.0: the model set indra-ocr 1.1.2 downloads. */
 export const INDRA_HF_COMMIT = /\/resolve\/([0-9a-f]{40})$/.exec(upstreams['hf-indra']!.url)![1]!;
 
 export const PACKS: readonly Pack[] = rawPacks.map((p) => {

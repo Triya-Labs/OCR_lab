@@ -12,9 +12,9 @@ export function packFileUrl(pack: Pack, file: PackFile): string {
 export interface ResolvedFile {
   pack: Pack;
   file: PackFile;
-  /** Object key in R2, e.g. `indra/v3.1/rec.onnx`. */
+  /** Object key in R2, e.g. `indra/v1.1/rec.onnx`. */
   key: string;
-  /** Same-origin URL path, e.g. `/packs/indra/v3.1/rec.onnx`. */
+  /** Same-origin URL path, e.g. `/packs/indra/v1.1/rec.onnx`. */
   path: string;
   /** Immutable upstream URL to pull the file from when R2 lacks it. */
   upstreamUrl: string;

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { Pack, ResolvedFile } from '@ocr-lab/packs';
+import { resolveKey, type Pack, type ResolvedFile } from '@ocr-lab/packs';
 import { handlePacks, type PackDeps } from '../src/packs';
 
 const CONTENT = new TextEncoder().encode('0123456789abcdefghij');
@@ -152,5 +152,30 @@ describe('/packs/*', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-length')).toBe(String(CONTENT.length));
     expect(res.body).toBeNull();
+  });
+
+  it('serves the 1.1 language models from the manifest as bytes, pulled from the pinned commit', async () => {
+    const real = resolveKey('indra/v1.1/lm_world.npz')!;
+    expect(real.pack.id).toBe('indra-world@v1.1');
+    expect(real.upstreamUrl).toMatch(/\/resolve\/[0-9a-f]{40}\/lm_world\.npz$/);
+    expect(resolveKey('indra/v3.1/rec_cjk.onnx')).toBeUndefined();
+    const npz = new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3]);
+    const lm: ResolvedFile = {
+      ...entry,
+      file: { name: 'lm.npz', bytes: npz.length, sha256: sha(npz) },
+      key: 'test/1/lm.npz',
+      path: '/packs/test/1/lm.npz',
+      upstreamUrl: 'https://up.example/c0ffee/lm.npz',
+    };
+    const bucket = new FakeBucket();
+    const res = await handlePacks(new Request('https://lab.test' + lm.path), {
+      bucket: bucket as unknown as R2Bucket,
+      fetchUpstream: async () => new Response(npz),
+      fixedLength: (body) => body,
+      resolve: (k) => (k === lm.key ? lm : undefined),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/octet-stream');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(npz);
   });
 });
