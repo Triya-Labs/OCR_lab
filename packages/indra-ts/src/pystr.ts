@@ -3,7 +3,7 @@
 // islower / isdecimal on every Unicode 15.1 code point; they differ only on
 // characters added in Unicode 16 (which Python 3.13 does not know).
 
-import { BIDI_L, BIDI_R_AL, CATEGORY_CN } from './unicode15';
+import { BIDI_EN_AN, BIDI_L, BIDI_R_AL, CATEGORY_CN, CATEGORY_MN_ME, EAW_W_F } from './unicode15';
 
 /** Code points of `s` (Python indexes strings by code point). */
 export function cps(s: string): string[] {
@@ -20,8 +20,12 @@ const DIGIT =
 export const isSpaceChar = (c: string) => SPACE.test(c);
 /** str.isdigit() of one code point. */
 export const isDigitChar = (c: string) => DIGIT.test(c);
-/** str.isalpha() of one code point. */
-export const isAlphaChar = (c: string) => /^\p{L}$/u.test(c);
+/**
+ * str.isalpha() of one code point: a letter in Unicode 15.1 (a letter added in
+ * Unicode 16, which Node knows, is unassigned to Python 3.13).
+ */
+export const isAlphaChar = (c: string) =>
+  /^\p{L}$/u.test(c) && !(cn ??= new RangeSet(CATEGORY_CN)).has(c.codePointAt(0)!);
 /** str.isupper() of one code point. */
 export const isUpperChar = (c: string) => /^\p{Uppercase}$/u.test(c);
 /** str.islower() of one code point. */
@@ -134,7 +138,10 @@ class RangeSet {
 
 let bidiL: RangeSet | undefined;
 let bidiR: RangeSet | undefined;
+let bidiN: RangeSet | undefined;
 let cn: RangeSet | undefined;
+let marks: RangeSet | undefined;
+let wide: RangeSet | undefined;
 
 /** unicodedata.bidirectional(c) reduced to the classes indra-ocr tests: 'R' (R or AL), 'L', or ''. */
 export function bidiClass(c: string): 'R' | 'L' | '' {
@@ -142,6 +149,32 @@ export function bidiClass(c: string): 'R' | 'L' | '' {
   if ((bidiR ??= new RangeSet(BIDI_R_AL)).has(cp)) return 'R';
   if ((bidiL ??= new RangeSet(BIDI_L)).has(cp)) return 'L';
   return '';
+}
+
+/** unicodedata.bidirectional(c) in ("R", "AL") (Python 3.13, Unicode 15.1). */
+export function isRtlChar(c: string): boolean {
+  return (bidiR ??= new RangeSet(BIDI_R_AL)).has(c.codePointAt(0)!);
+}
+
+/** unicodedata.bidirectional(c) == "L". */
+export function isBidiL(c: string): boolean {
+  return (bidiL ??= new RangeSet(BIDI_L)).has(c.codePointAt(0)!);
+}
+
+/** unicodedata.bidirectional(c) in ("L", "EN", "AN"): reads left to right inside RTL text. */
+export function isLtrChar(c: string): boolean {
+  const cp = c.codePointAt(0)!;
+  return (bidiL ??= new RangeSet(BIDI_L)).has(cp) || (bidiN ??= new RangeSet(BIDI_EN_AN)).has(cp);
+}
+
+/** unicodedata.category(c) in ("Mn", "Me"): a combining mark. */
+export function isMarkChar(c: string): boolean {
+  return (marks ??= new RangeSet(CATEGORY_MN_ME)).has(c.codePointAt(0)!);
+}
+
+/** unicodedata.east_asian_width(c) in "WF" (wide or fullwidth). */
+export function isWideChar(c: string): boolean {
+  return (wide ??= new RangeSet(EAW_W_F)).has(c.codePointAt(0)!);
 }
 
 /**
