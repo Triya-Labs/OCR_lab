@@ -19,6 +19,7 @@ import { createWorker, OEM } from 'tesseract.js';
 import {
   cer,
   DEFAULT_OPTIONS,
+  SCRIPT_GROUPS,
   pageText,
   wer,
   wordF1,
@@ -122,17 +123,21 @@ const session = async (name: string): Promise<OcrSession> => {
   const s = await Session.create(name, modelBytes(name));
   return {
     outputNames: s.outputNames,
-    run: (feeds) =>
+    run: (feeds, fetches) =>
       s.run(
         Object.fromEntries(
           Object.entries(feeds).map(([k, t]) => [k, new ort.Tensor(t.type, t.data, t.dims)]),
         ),
+        fetches,
       ),
   };
 };
 const meta = JSON.parse(new TextDecoder().decode(modelBytes('meta.json'))) as OcrMeta;
 const mathMeta = async () =>
   JSON.parse(new TextDecoder().decode(modelBytes('math_meta.json'))) as MathMeta;
+const file = async (name: string) => modelBytes(name);
+// Indra as indra-ocr's default download runs it: every script recognizer loaded.
+const INDRA = { ...DEFAULT_OPTIONS, scripts: [...SCRIPT_GROUPS] };
 const langPath = dirname(
   require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'),
 );
@@ -151,12 +156,12 @@ const ENGINES: { id: string; make: () => Promise<Engine> }[] = [
   {
     id: 'indra (auto)',
     make: () =>
-      IndraEngine.create({ pdfium, session, meta, mathMeta }, { ...DEFAULT_OPTIONS, mode: 'auto' }),
+      IndraEngine.create({ pdfium, session, meta, mathMeta, file }, { ...INDRA, mode: 'auto' }),
   },
   {
     id: 'indra (ocr)',
     make: () =>
-      IndraEngine.create({ pdfium, session, meta, mathMeta }, { ...DEFAULT_OPTIONS, mode: 'ocr' }),
+      IndraEngine.create({ pdfium, session, meta, mathMeta, file }, { ...INDRA, mode: 'ocr' }),
   },
   {
     id: 'tesseract',

@@ -6,7 +6,8 @@ import {
   precacheAndRoute,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { PACKS_CACHE } from '@ocr-lab/packs/browser';
+import { PACKS } from '@ocr-lab/packs';
+import { migratePacks, PACKS_CACHE } from '@ocr-lab/packs/browser';
 import { SHARE_CACHE, SHARE_KEY, SHARE_NAME_HEADER } from './share';
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -15,6 +16,20 @@ declare const self: ServiceWorkerGlobalScope & {
 
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
+
+// A new version's manifest may drop packs (S11: the indra/v3.1 models): when
+// this worker takes over, files no current pack lists leave the packs cache,
+// and unchanged ones (same sha256) move to their new path without a download.
+// Here rather than in the page, so an older tab never prunes newer packs; pages
+// wait for activation before this worker answers them.
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches
+      .open(PACKS_CACHE)
+      .then((cache) => migratePacks(PACKS, cache))
+      .catch(() => undefined),
+  );
+});
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/packs\//] }),
 );

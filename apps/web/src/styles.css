@@ -848,3 +848,81 @@ table.lines td.low {
   padding: 2px 8px;
   font-variant-numeric: tabular-nums;
 }
+
+/* S11: script packs, pictures, right-to-left and vertical text */
+.scripts-menu {
+  position: relative;
+}
+.scripts-menu > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  white-space: nowrap;
+}
+.scripts-menu > summary::after {
+  content: ' ▾';
+}
+.scripts-menu.disabled > summary {
+  opacity: 0.55;
+}
+.scripts-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 260px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+}
+.scripts-pop label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.panel h4 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+.unrouted {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.unrouted p {
+  margin: 0;
+}
+.ov-block.picture rect {
+  stroke-dasharray: 6 4;
+  fill-opacity: 0.1;
+}
+.preview figure.pic {
+  margin: 0.4em 0;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 12px;
+}
+/* OCR text is stored in logical order: each paragraph, item or cell takes its
+   direction from its own text (Arabic and Hebrew lines read right to left). */
+.preview p,
+.preview li,
+.preview h2,
+.preview h3,
+.preview h4,
+.preview td,
+.preview th,
+table.lines td,
+pre.md {
+  unicode-bidi: plaintext;
+  text-align: start;
+}

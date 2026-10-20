@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PACKS, packBytes } from '@ocr-lab/packs';
+import { PACKS, packBytes, type Pack } from '@ocr-lab/packs';
 import type { PacksState } from '../hooks/usePacks';
 import type { EngineState } from '../hooks/useEngine';
 import { getViewer } from '../runtime/viewer';
@@ -10,6 +10,7 @@ import { HistorySettings } from './HistorySettings';
 import { DiagnosticsSettings } from './DiagnosticsSettings';
 import type { OcrState } from '../hooks/useOcr';
 import type { HistoryRecord } from '../history';
+import { CORE_LANGUAGES, SCRIPT_PACKS } from '../scripts';
 
 export function OfflinePanel({
   packs,
@@ -31,8 +32,49 @@ export function OfflinePanel({
   const [checks, setChecks] = useState<ModelCheck[] | null>(null);
   const [checking, setChecking] = useState(false);
 
-  const installRequired = async () => {
-    for (const p of missing) await packs.install(p);
+  const installAll = async (list: readonly Pack[]) => {
+    for (const p of list) await packs.install(p);
+  };
+  const installRequired = () => installAll(missing);
+  const scriptIds = new Set(SCRIPT_PACKS.map((s) => s.packId));
+  const scriptPacks = PACKS.filter((p) => scriptIds.has(p.id));
+  const missingScripts = scriptPacks.filter((p) => !packs.status[p.id]?.complete);
+  const others = PACKS.filter((p) => p.optional && !scriptIds.has(p.id));
+
+  const item = (p: Pack) => {
+    const st = packs.status[p.id];
+    const pr = packs.progress[p.id];
+    const err = packs.errors[p.id];
+    const script = SCRIPT_PACKS.find((s) => s.packId === p.id);
+    return (
+      <li key={p.id} data-testid={`pack-${p.id}`}>
+        <div className="pack-head">
+          <div>
+            <strong>{script ? script.label : p.title}</strong>
+            {script && <div className="small">{script.languages}</div>}
+            <div className="muted small">
+              {p.id} · {formatBytes(packBytes(p))} · {p.optional ? 'optional' : 'required'} ·{' '}
+              {p.license}
+            </div>
+          </div>
+          {st?.complete ? (
+            <span className="pill ok">installed</span>
+          ) : pr ? (
+            <span className="pill">{Math.floor((100 * pr.loaded) / pr.total)}%</span>
+          ) : null}
+        </div>
+        {pr && <progress value={pr.loaded} max={pr.total} aria-label={`${p.id} download`} />}
+        {err && <div className="error">Download failed: {err}</div>}
+        <div className="pack-actions">
+          {!st?.complete && (
+            <button className="primary" disabled={!!pr} onClick={() => void packs.install(p)}>
+              {st && st.installedFiles > 0 ? 'Resume download' : 'Download'}
+            </button>
+          )}
+          {st?.complete && <button onClick={() => void packs.remove(p)}>Remove</button>}
+        </div>
+      </li>
+    );
   };
   const runCheck = async () => {
     setChecking(true);
@@ -72,47 +114,27 @@ export function OfflinePanel({
             {formatBytes(missing.reduce((s, p) => s + packBytes(p), 0))})
           </button>
         )}
-        <ul className="packs">
-          {PACKS.map((p) => {
-            const st = packs.status[p.id];
-            const pr = packs.progress[p.id];
-            const err = packs.errors[p.id];
-            return (
-              <li key={p.id} data-testid={`pack-${p.id}`}>
-                <div className="pack-head">
-                  <div>
-                    <strong>{p.title}</strong>
-                    <div className="muted small">
-                      {p.id} · {formatBytes(packBytes(p))} · {p.optional ? 'optional' : 'required'}{' '}
-                      · {p.license}
-                    </div>
-                  </div>
-                  {st?.complete ? (
-                    <span className="pill ok">installed</span>
-                  ) : pr ? (
-                    <span className="pill">{Math.floor((100 * pr.loaded) / pr.total)}%</span>
-                  ) : null}
-                </div>
-                {pr && (
-                  <progress value={pr.loaded} max={pr.total} aria-label={`${p.id} download`} />
-                )}
-                {err && <div className="error">Download failed: {err}</div>}
-                <div className="pack-actions">
-                  {!st?.complete && (
-                    <button
-                      className="primary"
-                      disabled={!!pr}
-                      onClick={() => void packs.install(p)}
-                    >
-                      {st && st.installedFiles > 0 ? 'Resume download' : 'Download'}
-                    </button>
-                  )}
-                  {st?.complete && <button onClick={() => void packs.remove(p)}>Remove</button>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <ul className="packs">{required.map(item)}</ul>
+
+        <h4>Languages</h4>
+        <p className="muted small">
+          The core models read {CORE_LANGUAGES}. Add a pack for each other script you need: Indra
+          sends every line to the recognizer for its script. Lines in a script without its pack are
+          read by the core models (poorly); the results then offer the pack.
+        </p>
+        {missingScripts.length > 0 && (
+          <button
+            disabled={busy}
+            data-testid="install-all-scripts"
+            onClick={() => void installAll(missingScripts)}
+          >
+            All languages ({formatBytes(missingScripts.reduce((s, p) => s + packBytes(p), 0))})
+          </button>
+        )}
+        <ul className="packs">{scriptPacks.map(item)}</ul>
+
+        <h4>More</h4>
+        <ul className="packs">{others.map(item)}</ul>
 
         <h3>Engine check</h3>
         <p className="muted small" data-testid="engine-status">

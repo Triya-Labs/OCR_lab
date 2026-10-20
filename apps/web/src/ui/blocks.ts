@@ -11,6 +11,8 @@ export const BLOCK_COLORS: Record<string, string> = {
   Footnote: 'oklch(60% .12 60)',
   'Table-Of-Contents': 'oklch(55% .12 180)',
   Form: 'oklch(50% .16 25)',
+  // indra-ocr 1.1 picture regions (no text): drawn dashed.
+  Picture: 'oklch(60% .14 300)',
 };
 
 export const blockColor = (label: string) => BLOCK_COLORS[label] ?? BLOCK_COLORS.Text!;

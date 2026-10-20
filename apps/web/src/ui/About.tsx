@@ -1,8 +1,16 @@
-import { INDRA_HF_COMMIT } from '@ocr-lab/packs';
+import { INDRA_HF_COMMIT, PACKS, packFileUrl } from '@ocr-lab/packs';
+import { CORE_LANGUAGES, INDRA_CORE, SCRIPT_PACKS } from '../scripts';
+import { formatBytes } from '../format';
 
 // The Indra OCR model license (modified OpenRAIL-M, §III.4 and §7) requires
 // passing its use restrictions on to users, shipping the license, and crediting
 // the licensor with a link to the original model. This page does that.
+
+const core = PACKS.find((p) => p.id === INDRA_CORE)!;
+const LICENSE_URL = packFileUrl(
+  core,
+  core.files.find((f) => f.name === 'LICENSE')!,
+);
 
 export function About() {
   return (
@@ -22,17 +30,29 @@ export function About() {
         <a href="https://huggingface.co/datalab-to/indra-ocr">
           huggingface.co/datalab-to/indra-ocr
         </a>
-        , revision <code>{INDRA_HF_COMMIT.slice(0, 8)}</code>, tag v3.1), served unmodified. The
-        pipeline code is a TypeScript port of{' '}
-        <a href="https://github.com/datalab-to/indra">github.com/datalab-to/indra</a> (Apache-2.0),
+        , revision <code>{INDRA_HF_COMMIT.slice(0, 8)}</code>, models version 1.1.0), served
+        unmodified. The pipeline code is a TypeScript port of indra-ocr 1.1.2 (
+        <a href="https://github.com/datalab-to/indra">github.com/datalab-to/indra</a>, Apache-2.0),
         modified to run in the browser. This lab is an independent project and is not endorsed by
         Datalab.
       </p>
+      <h3>Languages</h3>
+      <p>
+        The core models read {CORE_LANGUAGES}. Optional packs add a recognizer per script group; a
+        line classifier sends each line to the recognizer for its script:
+      </p>
+      <ul data-testid="about-languages">
+        {SCRIPT_PACKS.map((s) => (
+          <li key={s.group}>
+            <strong>{s.label}</strong> ({formatBytes(s.bytes)}): {s.languages}.
+          </li>
+        ))}
+      </ul>
       <p>
         The model weights are licensed under a <strong>modified OpenRAIL-M license</strong>:{' '}
-        <a href="/packs/indra/v3.1/LICENSE">full license text</a>. Commercial and broader licenses
-        are available from <a href="https://www.datalab.to/">Datalab</a>. By using the models
-        through this app you agree to the use restrictions below.
+        <a href={LICENSE_URL}>full license text</a>. Commercial and broader licenses are available
+        from <a href="https://www.datalab.to/">Datalab</a>. By using the models through this app you
+        agree to the use restrictions below.
       </p>
 
       <h3>Use restrictions (Attachment A of the model license)</h3>

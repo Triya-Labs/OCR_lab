@@ -2,8 +2,14 @@
 // keeps its results and options, never the PDF itself. Nothing is stored unless
 // the user turns history on, and it can be cleared at any time.
 
-import type { PageResult } from '@ocr-lab/engine-api';
+import {
+  DEFAULT_OPTIONS,
+  SCRIPT_GROUPS,
+  type EngineOptions,
+  type PageResult,
+} from '@ocr-lab/engine-api';
 import type { OcrRun, RunInfo } from './hooks/useOcr';
+import { INDRA_LEGACY_ENGINE_ID } from './runtime/indra-engine';
 
 const DB = 'ocr-lab-history';
 const STORE = 'runs';
@@ -89,7 +95,40 @@ export async function listRuns(): Promise<HistoryEntry[]> {
 }
 
 export async function getRun(id: number): Promise<HistoryRecord | undefined> {
-  return tx('readonly', (s) => s.get(id) as IDBRequest<HistoryRecord | undefined>);
+  const rec = await tx('readonly', (s) => s.get(id) as IDBRequest<HistoryRecord | undefined>);
+  return rec && migrateRecord(rec);
+}
+
+/** Options as a run saved before S11 stored them: `cjk` instead of `scripts`, and `pdfOrder`. */
+type LegacyOptions = Partial<EngineOptions> & { cjk?: boolean; pdfOrder?: boolean };
+
+/** Engine options of any saved run in today's shape (S11: cjk → scripts, pdfOrder gone). */
+export function migrateOptions(o: LegacyOptions): EngineOptions {
+  const { cjk, pdfOrder: _, ...rest } = o;
+  const scripts = (rest.scripts ?? (cjk ? ['cjk'] : [])).filter((g) =>
+    (SCRIPT_GROUPS as readonly string[]).includes(g),
+  );
+  return { ...DEFAULT_OPTIONS, ...rest, scripts };
+}
+
+/**
+ * A saved run in today's shape: runs saved before S11 were made by indra-ocr
+ * 0.3.1 (their exports say so), with the old options and no `vertical`.
+ */
+export function migrateRecord(rec: HistoryRecord): HistoryRecord {
+  const options = migrateOptions(rec.info.options as LegacyOptions);
+  const engine =
+    rec.info.engine ?? (options.engine === 'tesseract' ? undefined : INDRA_LEGACY_ENGINE_ID);
+  return {
+    ...rec,
+    info: { ...rec.info, options, ...(engine ? { engine } : {}) },
+    run: {
+      ...rec.run,
+      pages: rec.run.pages.map((p: PageResult | null) =>
+        p ? { ...p, vertical: p.vertical ?? false } : p,
+      ),
+    },
+  };
 }
 
 export async function deleteRun(id: number): Promise<void> {

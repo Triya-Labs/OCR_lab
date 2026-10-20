@@ -5,9 +5,11 @@
 
 import {
   errorPage,
+  SCRIPT_GROUPS,
   type EngineOptions,
   type PageProgress,
   type PageResult,
+  type ScriptGroup,
   type Source,
   type Stage,
 } from '@ocr-lab/engine-api';
@@ -15,6 +17,7 @@ import {
   Converter,
   MATH_FILES,
   MathReader,
+  NgramLM,
   OrtOCR,
   Vocab,
   type DocLike,
@@ -25,7 +28,9 @@ import {
   type PdfOpener,
 } from '@ocr-lab/indra-ts';
 
-export const INDRA_ENGINE_ID = 'indra-ocr@0.3.1+models-v3.1';
+export const INDRA_ENGINE_ID = 'indra-ocr@1.1.2+models-v1.1.0';
+/** What runs saved before S11 (the history) were made with. */
+export const INDRA_LEGACY_ENGINE_ID = 'indra-ocr@0.3.1+models-v3.1';
 
 export interface IndraDeps {
   pdfium: PdfOpener;
@@ -34,7 +39,21 @@ export interface IndraDeps {
   meta: OcrMeta;
   /** math_meta.json of the math pack (read when the math option is on). */
   mathMeta?(): Promise<MathMeta>;
+  /** The bytes of a pack file (the language models: lm.npz, lm_<group>.npz). */
+  file(name: string): Promise<Uint8Array>;
+  /**
+   * A parsed language model, when the caller keeps them across engines (the
+   * page worker does: options change, the tables stay). Default: parse file(name).
+   */
+  lm?(name: string): Promise<NgramLM>;
 }
+
+/** The language model file of the base recognizer or of a group's. */
+export const lmFile = (group: 'base' | ScriptGroup) =>
+  group === 'base' ? 'lm.npz' : `lm_${group}.npz`;
+
+/** Groups with a language model in their pack (models v1.1.0: rtl has none, so it reads greedily). */
+export const GROUP_LM: Record<ScriptGroup, boolean> = { cjk: true, rtl: false, world: true };
 
 class AbortError extends Error {
   override name = 'AbortError';
@@ -51,33 +70,53 @@ export class IndraEngine {
     readonly conv: Converter,
   ) {}
 
-  /** Load the models the options need (core; plus script + rec_cjk with cjk; the math pack with math). */
+  /**
+   * Load the models the options need, as indra-ocr's OrtOCR loads a model
+   * directory: the core pack (with its language model); per script group in
+   * `options.scripts`, rec_<g>.onnx with meta's vocab_<g> and lm_<g>.npz when
+   * the group has one; script.onnx (routing, or only counting lines in
+   * scripts without a loaded recognizer); the math pack with math.
+   */
   static async create(deps: IndraDeps, options: EngineOptions): Promise<IndraEngine> {
-    const math = options.math ? await loadMath(deps) : null;
-    const names = ['det.onnx', 'rec.onnx', 'order.onnx', 'orient.onnx'];
-    if (options.cjk) names.push('script.onnx', 'rec_cjk.onnx');
-    const s = await Promise.all(names.map((n) => deps.session(n)));
     const meta = deps.meta;
+    const groups = scriptGroups(options, meta);
+    const lm = deps.lm ?? (async (name: string) => NgramLM.fromNpz(await deps.file(name)));
+    const [math, det, rec, order, orient, script, recs, lms] = await Promise.all([
+      options.math ? loadMath(deps) : null,
+      deps.session('det.onnx'),
+      deps.session('rec.onnx'),
+      deps.session('order.onnx'),
+      deps.session('orient.onnx'),
+      // Always loaded (core pack): with no group loaded, Python never runs it; the
+      // port then only counts lines per script for Page.unroutedGroups (no effect
+      // on the output), which lets the app offer the missing pack.
+      deps.session('script.onnx'),
+      Promise.all(groups.map((g) => deps.session(`rec_${g}.onnx`))),
+      Promise.all(
+        (['base', ...groups.filter((g) => GROUP_LM[g])] as const).map(
+          async (g) => [g, await lm(lmFile(g))] as const,
+        ),
+      ),
+    ]);
     const ocr = new OrtOCR(
       {
-        det: s[0]!,
-        rec: s[1]!,
-        order: s[2]!,
-        orient: s[3]!,
-        script: options.cjk ? s[4]! : null,
-        recCjk: options.cjk ? s[5]! : null,
+        det,
+        rec,
+        order,
+        orient,
+        script,
+        groups: Object.fromEntries(groups.map((g, k) => [g, recs[k]!])),
       },
       meta,
       {
         vocab: Vocab.fromJson(meta.vocab),
-        vocabCjk: options.cjk && meta.vocab_cjk ? Vocab.fromJson(meta.vocab_cjk) : null,
+        groups: Object.fromEntries(groups.map((g) => [g, Vocab.fromJson(meta[`vocab_${g}`]!)])),
       },
-      { furniture: options.furniture, math },
+      { furniture: options.furniture, math, lms: Object.fromEntries(lms) },
     );
     const conv = new Converter(ocr, {
       mode: options.mode,
       dpi: options.dpi,
-      pdfOrder: options.pdfOrder,
       imageOcr: options.imageOcr,
       maxPagePixels: options.maxPagePixels,
     });
@@ -141,7 +180,14 @@ async function loadMath(deps: IndraDeps): Promise<MathReader> {
   return new MathReader({ cls: cls!, enc: enc!, init: init!, step: step! }, await deps.mathMeta());
 }
 
+/** The groups to load: the options' scripts that meta.json has a vocabulary for, in a fixed order. */
+export function scriptGroups(options: EngineOptions, meta: OcrMeta): ScriptGroup[] {
+  const want = new Set(options.scripts ?? []);
+  return SCRIPT_GROUPS.filter((g) => want.has(g) && typeof meta[`vocab_${g}`] === 'string');
+}
+
 export function toPageResult(index: number, page: Page, size: PageResult['size']): PageResult {
+  const unrouted = Object.entries(page.unroutedGroups ?? {}).filter(([, n]) => n > 0);
   return {
     index,
     size,
@@ -149,6 +195,8 @@ export function toPageResult(index: number, page: Page, size: PageResult['size']
     note: page.note,
     rotation: page.rotation,
     skew: page.skew,
+    vertical: page.vertical ?? false,
+    ...(unrouted.length ? { unroutedGroups: Object.fromEntries(unrouted) } : {}),
     lines: page.lines,
     blocks: page.blocks.map((b, k) => ({
       ...b,

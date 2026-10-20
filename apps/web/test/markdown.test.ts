@@ -35,4 +35,12 @@ describe('renderMarkdown', () => {
     expect(t).toBe('<table><tr><td colspan="2">a&lt;img src=x onerror=1&gt;</td></tr></table>');
     expect(sanitizeTable('<td>&lt;x&gt; & &amp;</td>')).toBe('<td>&lt;x&gt; &amp; &amp;</td>');
   });
+
+  it('shows a picture region as a placeholder, never an image', () => {
+    expect(renderMarkdown('Text\n\n![](picture-0)\n\nMore')).toBe(
+      '<p>Text</p>\n<figure class="pic">Picture · picture-0</figure>\n<p>More</p>',
+    );
+    expect(renderMarkdown('![x](javascript:alert(1))')).not.toContain('<figure');
+    expect(renderMarkdown('![](a"onerror=x)')).not.toMatch(/<img|"onerror/);
+  });
 });

@@ -38,7 +38,11 @@ describe('diagnostics', () => {
     deviceMemoryGB: 8,
     serviceWorker: true,
     engine: { status: 'ready' },
-    packs: { 'indra-core@v3.1': { complete: true } },
+    packs: {
+      'indra-core@v1.1': { complete: true },
+      'indra-rtl@v1.1': { complete: true },
+      'indra-cjk@v1.1': { complete: false },
+    },
     storageUsage: 123,
     pool: { workers: 3, threadsPerWorker: 1, source: 'device', maxPagePixels: 1e8 },
     ocr,
@@ -58,6 +62,11 @@ describe('diagnostics', () => {
     for (const p of pages)
       for (const l of p.lines) if (l.text.length > 3) expect(text).not.toContain(l.text);
     expect(text).not.toContain('Sediment');
+  });
+
+  it('lists the installed script packs', () => {
+    expect(report.scripts).toEqual(['rtl']);
+    expect(report.lastRun!.pages.every((p) => p.vertical === false)).toBe(true);
   });
 
   it('is empty of runs before the first one', () => {
