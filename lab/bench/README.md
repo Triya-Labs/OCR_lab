@@ -347,3 +347,52 @@ Per page (CER % / word F1):
 - These are synthetic, clean pages: a sanity benchmark, not a ranking. A real
   comparison needs a public set (OmniParseBench, FUNSD, …) converted locally
   and run with `--dir` (lab/bench/HANDOFF.md).
+
+## S11: Indra OCR 1.1 (indra-ocr 1.1.2, models v1.1.0)
+
+`pnpm bench` and `python_ref.py` as in S4 (`mode=ocr`, core models, 1 thread,
+same machine), now over 39 fixture pages (27 as before + 12 from the new
+fixtures). Raw data: `s11-ocr-node-wasm1.json`, `s11-ocr-python-native.json`
+(the S4 files stay as they were). Every page scores 1.0 in `pnpm parity`.
+
+Median ms per page (render + upright + det + rec + order):
+
+| | 0.3.1, 27 pages | 1.1.2, same 27 pages | 1.1.2, all 39 pages |
+|---|--:|--:|--:|
+| TypeScript (WASM) | 1320 | **1031** | 980 |
+| Python (native) | 267 | 332 | 332 |
+| upright, TS | 674 | **249** | 249 |
+| rec, TS | 317 | 473 | 340 |
+
+| page | upright | det | rec | **total TS** | total Python | ratio |
+|---|--:|--:|--:|--:|--:|--:|
+| digital-article/p0 | 276 | 273 | 1015 | **1580** | 649 | 2.4x |
+| scan-article/p0 | 301 | 275 | 1151 | **1853** | 710 | 2.6x |
+| scan-arabic/p0 (core: every line through the base LM) | 215 | 252 | 235 | **783** | 352 | 2.2x |
+| scan-world/p0 | 225 | 267 | 222 | **798** | 288 | 2.8x |
+| scan-vertical-ja/p0 | 464 | 306 | 386 | **1243** | 398 | 3.1x |
+| scan-tilt30/p0 | 652 | 251 | 722 | **1711** | 548 | 3.1x |
+| digital-sideways/p0 | 388 | 285 | 230 | **915** | 240 | 3.8x |
+| huge-page/p0 | 249 | 1015 | 177 | **1555** | 414 | 3.8x |
+
+TS stages over all 39 pages (ms): rec_run 17073, skew_estimate 7146, det_run
+6999, det_post 2853, preview 2808, det_pre 2402, orient_run 2201, rec_crop 1599,
+rec_script 1199, orient_pre 900, assemble 228, rec_lm 143.
+
+### Reading
+
+- **The browser pipeline got faster** (median 1.32 s → 1.03 s per OCR page on
+  the same pages), while Python got slower (267 → 332 ms). The 1.1 deskew
+  searches ±45° instead of ±5°, but on a uint8 thumbnail (half size for the
+  coarse 2° pass) instead of 31 float32 warps: `upright` fell from 674 to
+  249 ms. Pages turned a quarter turn measure the angle twice (~370 ms).
+- **Recognition is ~1.5x heavier**: rec.onnx reads a 96 px tall window (the
+  line and the page around it) instead of 32 px. It is now 45% of the TS time.
+- **The language model is cheap**: beam search over every unsure line is 143 ms
+  over 39 pages (~4 ms per line warm). Loading lm.npz + lm_cjk.npz +
+  lm_world.npz takes ~1.3 s and ~107 MB of parsed tables per page worker
+  (base 37.7, cjk 41.8, world 27.3 MB), outside the WASM heap.
+- `rec_script` (script.onnx, ~30 ms per page) runs even with core only: it
+  feeds the app's "install the pack" banner (`Page.unroutedGroups`).
+- Browser pool (e2e): the largest page worker reached 310 MB of WASM memory
+  over three documents; `WORKER_MB` in `poolPlan` is now 340.
