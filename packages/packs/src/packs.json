@@ -2,8 +2,8 @@
   "$comment": "Pack manifest: single source of truth for the app, the edge Worker and the Python reference tools. origin r2: served at /packs/<prefix>/<file> from R2, pulled through from the upstream (a commit, never a branch or tag). origin static: served at /runtime/<prefix>/<file> from the app's static assets, copied from node_modules at build time (packages/packs/test/runtime.test.ts keeps the hashes in sync with the pinned dependencies).",
   "upstreams": {
     "hf-indra": {
-      "url": "https://huggingface.co/datalab-to/indra-ocr/resolve/d7c839c892bfe4b8993373db64c62f154d05d70b",
-      "license": "Modified OpenRAIL-M (Datalab) - see /packs/indra/v3.1/LICENSE"
+      "url": "https://huggingface.co/datalab-to/indra-ocr/resolve/a1283c4b42a273c09480ad50e71461daff50fcc7",
+      "license": "Modified OpenRAIL-M (Datalab) - see /packs/indra/v1.1/LICENSE"
     }
   },
   "packs": [
@@ -66,36 +66,46 @@
       ]
     },
     {
-      "id": "indra-core@v3.1",
-      "title": "Indra OCR core models (detection, recognition, reading order, orientation)",
-      "prefix": "indra/v3.1",
+      "id": "indra-core@v1.1",
+      "title": "Indra OCR 1.1 core models (detection, Latin/Cyrillic/Greek recognition, script routing, reading order, orientation, language model)",
+      "prefix": "indra/v1.1",
       "upstream": "hf-indra",
       "optional": false,
       "files": [
         {
           "name": "det.onnx",
           "bytes": 389948,
-          "sha256": "46b0050ce4c4692f887a1a9c038480223af1c7a91b3fcced2657d9cf00290dc4"
+          "sha256": "f2bd4cba23e9c328cf7ec824634e423e191a2c6aacbbf35c62bd79dd70f62f59"
         },
         {
           "name": "rec.onnx",
-          "bytes": 4977797,
-          "sha256": "e243be069b357e56a0e867a21d7482e498df42fb19678bfb67a25f48b1f06151"
+          "bytes": 5042161,
+          "sha256": "475972a2710be4a3cbfeb2bc7f3624ffd563de07de42476fc7a290d4e1ece484"
         },
         {
           "name": "order.onnx",
           "bytes": 2973138,
-          "sha256": "23635dd2324b4ccc00c408af961273a2dedd2e4f0386bc54dba678c41bcf6b46"
+          "sha256": "a42db2e8b536ad3d84045a4b7f9b0a72667cf8be4aa02d63f7b38004719fb180"
         },
         {
           "name": "orient.onnx",
-          "bytes": 371414,
-          "sha256": "8d7bfce5d08bcad55955f41ca494a7f9d9d3ed5d5b6da1f6f276d5c509590729"
+          "bytes": 371802,
+          "sha256": "20eaf670f55a7cf9facfe1bdd6c7b8e40be75bbf4d48a3df43f66aa3bbd874fd"
+        },
+        {
+          "name": "script.onnx",
+          "bytes": 191630,
+          "sha256": "b6ce4e926e19c243faaf37bd46880398bf2cb4ae56a29e1177a3b017c1280e36"
+        },
+        {
+          "name": "lm.npz",
+          "bytes": 15695957,
+          "sha256": "6c0fb618a363a0acdd05d4f5b0edd9e8146d2d990541b87f6130bbfe17cea58d"
         },
         {
           "name": "meta.json",
-          "bytes": 139429,
-          "sha256": "ff6ec58f91c93a475ae9505ad21c73c3ecda0b378f1d889dd83408e10832d1bb"
+          "bytes": 211869,
+          "sha256": "4ce4c94b46f5d644033c02e718322014ff4081270f385038c571912b56696339"
         },
         {
           "name": "LICENSE",
@@ -106,29 +116,64 @@
       "origin": "r2"
     },
     {
-      "id": "indra-cjk@v3.1",
-      "title": "Indra OCR Chinese recognizer (simplified + traditional)",
-      "prefix": "indra/v3.1",
+      "id": "indra-cjk@v1.1",
+      "title": "Indra OCR 1.1 Chinese, Japanese and Korean recognizer (and its language model)",
+      "prefix": "indra/v1.1",
       "upstream": "hf-indra",
       "optional": true,
       "files": [
         {
-          "name": "script.onnx",
-          "bytes": 191005,
-          "sha256": "5ba37030e817affede0097a7503b6829624104166c6e0b6aacecacf919fc7d11"
+          "name": "rec_cjk.onnx",
+          "bytes": 10176018,
+          "sha256": "4a035516a17e62cdf33a4fe2d88077654cb8841cff024685cdef4e351694ef50"
         },
         {
-          "name": "rec_cjk.onnx",
-          "bytes": 9255441,
-          "sha256": "4cec840b55e1bb7f375daf30a2975404a867a71ac1a5bc5b1629c4909ce16baa"
+          "name": "lm_cjk.npz",
+          "bytes": 18955160,
+          "sha256": "6d64f13f4f90f4e529bd63340c6df76238d007feaef2abb903d8cd28d92bc2f3"
         }
       ],
       "origin": "r2"
     },
     {
-      "id": "indra-math@v3.1",
-      "title": "Indra OCR math (LaTeX) models",
-      "prefix": "indra/v3.1",
+      "id": "indra-rtl@v1.1",
+      "title": "Indra OCR 1.1 right-to-left recognizer (Arabic, Persian, Urdu, Pashto, Kurdish, Hebrew)",
+      "prefix": "indra/v1.1",
+      "upstream": "hf-indra",
+      "optional": true,
+      "files": [
+        {
+          "name": "rec_rtl.onnx",
+          "bytes": 4812710,
+          "sha256": "468796bd684486a8388c30c8b4ed2a26e3eeb1f8ff02831c24c2e12c79a2a834"
+        }
+      ],
+      "origin": "r2"
+    },
+    {
+      "id": "indra-world@v1.1",
+      "title": "Indra OCR 1.1 recognizer for Indic, Southeast Asian and other scripts (Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Georgian, Armenian, Ethiopic, ...) and its language model",
+      "prefix": "indra/v1.1",
+      "upstream": "hf-indra",
+      "optional": true,
+      "files": [
+        {
+          "name": "rec_world.onnx",
+          "bytes": 5627990,
+          "sha256": "c8d1e59f21b04966f179d2d2d8e22b230d22110b3f89855bbbf2624a58c40043"
+        },
+        {
+          "name": "lm_world.npz",
+          "bytes": 11641215,
+          "sha256": "34df5e74a2fcbb9cf5e7f360a559375ffa2e04d2d2943a42308c177bcb444d5d"
+        }
+      ],
+      "origin": "r2"
+    },
+    {
+      "id": "indra-math@v1.1",
+      "title": "Indra OCR math models (math line classifier, LaTeX encoder and decoder)",
+      "prefix": "indra/v1.1",
       "upstream": "hf-indra",
       "optional": true,
       "files": [
