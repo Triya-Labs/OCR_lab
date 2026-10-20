@@ -86,7 +86,7 @@ test.describe('models (network: Hugging Face -> local R2 -> browser cache)', () 
     await controlledBySW(page);
     await page.getByRole('button', { name: 'Make available offline' }).click();
     await page.getByRole('button', { name: /Download everything required/ }).click();
-    for (const id of ['runtime-ort@1.30.0', 'runtime-pdfium@2.15.1', 'indra-core@v3.1']) {
+    for (const id of ['runtime-ort@1.30.0', 'runtime-pdfium@2.15.1', 'indra-core@v1.1']) {
       await expect(page.getByTestId(`pack-${id}`).getByText('installed')).toBeVisible({
         timeout: 120_000,
       });
@@ -103,7 +103,7 @@ test.describe('models (network: Hugging Face -> local R2 -> browser cache)', () 
     await page.getByRole('button', { name: 'Load and run every installed model' }).click();
     const table = page.getByTestId('model-checks');
     await expect(table).toBeVisible({ timeout: 60_000 });
-    for (const m of ['det.onnx', 'rec.onnx', 'order.onnx', 'orient.onnx']) {
+    for (const m of ['det.onnx', 'rec.onnx', 'order.onnx', 'orient.onnx', 'script.onnx']) {
       await expect(table.getByRole('row', { name: new RegExp(m) })).toContainText('ok');
     }
   });

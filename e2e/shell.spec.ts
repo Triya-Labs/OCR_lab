@@ -23,7 +23,7 @@ test('exposes the pack manifest and refuses unknown files', async ({ request }) 
   const m = await request.get('/packs/manifest.json');
   expect(m.ok()).toBe(true);
   const body = (await m.json()) as { packs: { id: string }[] };
-  expect(body.packs.map((p) => p.id)).toContain('indra-core@v3.1');
+  expect(body.packs.map((p) => p.id)).toContain('indra-core@v1.1');
   expect((await request.get('/packs/indra/v3.1/not-a-model.onnx')).status()).toBe(404);
 });
 
@@ -61,7 +61,7 @@ test.describe('model packs (network: pulls from Hugging Face into local R2)', ()
   test('installs the core pack, verifies it, and serves it offline', async ({ page, context }) => {
     await controlledBySW(page);
     await page.getByRole('button', { name: 'Make available offline' }).click();
-    const core = page.getByTestId('pack-indra-core@v3.1');
+    const core = page.getByTestId('pack-indra-core@v1.1');
     await core.getByRole('button', { name: 'Download' }).click();
     await expect(core.getByText('installed')).toBeVisible({ timeout: 90_000 });
     await page.getByRole('button', { name: 'Close' }).click();
@@ -72,18 +72,18 @@ test.describe('model packs (network: pulls from Hugging Face into local R2)', ()
     await page.reload();
     const sizes = await page.evaluate(async () => {
       const out: Record<string, number> = {};
-      for (const f of ['det.onnx', 'rec.onnx', 'order.onnx', 'orient.onnx', 'meta.json']) {
-        const r = await fetch(`/packs/indra/v3.1/${f}`);
+      for (const f of ['det.onnx', 'rec.onnx', 'script.onnx', 'lm.npz', 'meta.json']) {
+        const r = await fetch(`/packs/indra/v1.1/${f}`);
         out[f] = (await r.arrayBuffer()).byteLength;
       }
       return out;
     });
     expect(sizes).toEqual({
       'det.onnx': 389948,
-      'rec.onnx': 4977797,
-      'order.onnx': 2973138,
-      'orient.onnx': 371414,
-      'meta.json': 139429,
+      'rec.onnx': 5042161,
+      'script.onnx': 191630,
+      'lm.npz': 15695957,
+      'meta.json': 211869,
     });
   });
 });

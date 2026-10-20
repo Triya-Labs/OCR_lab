@@ -111,7 +111,7 @@ test('memory stays bounded over 3 consecutive documents', async ({ page }) => {
   // recycled. Which worker meets the big scans varies (with one worker per core
   // a worker reads ~7 of the 30 pages per document, so it may first meet its
   // largest page in the third run): the bound is per worker, the memory guard's
-  // ~280 MB (WORKER_MB) with some slack, and the total within workers × that.
+  // WORKER_MB with some slack, and the total within workers × that.
   const ceiling = WORKER_MB * 1.15 * MB;
   expect(peak).toBeLessThan(ceiling);
   expect(Math.max(...totals)).toBeLessThan(workers * ceiling);

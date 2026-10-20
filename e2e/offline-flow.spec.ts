@@ -15,7 +15,7 @@ test('offline flow: install once, then read a PDF with the network off', async (
   await expect(page.getByRole('button', { name: '○ Not offline-ready' })).toBeVisible();
   await page.getByRole('button', { name: 'Make available offline' }).click();
   await page.getByRole('button', { name: /Download everything required/ }).click();
-  for (const id of ['runtime-ort@1.30.0', 'runtime-pdfium@2.15.1', 'indra-core@v3.1'])
+  for (const id of ['runtime-ort@1.30.0', 'runtime-pdfium@2.15.1', 'indra-core@v1.1'])
     await expect(page.getByTestId(`pack-${id}`).getByText('installed')).toBeVisible({
       timeout: 120_000,
     });

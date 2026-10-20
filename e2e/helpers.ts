@@ -27,7 +27,11 @@ export async function installPacks(page: Page, ids: string[]) {
 }
 
 export const RUNTIME = ['runtime-ort@1.30.0', 'runtime-pdfium@2.15.1'];
-export const CORE = [...RUNTIME, 'indra-core@v3.1'];
+export const CORE = [...RUNTIME, 'indra-core@v1.1'];
+export const CJK = 'indra-cjk@v1.1';
+export const RTL = 'indra-rtl@v1.1';
+export const WORLD = 'indra-world@v1.1';
+export const MATH = 'indra-math@v1.1';
 
 export async function openPdf(page: Page, path: string) {
   await page.locator('input[type=file]').setInputFiles(path);
