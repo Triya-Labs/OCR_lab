@@ -1,6 +1,6 @@
 """Generate the synthetic, license-free test PDFs that the golden data is built from.
 
-Every fixture targets branches of indra-ocr 0.3.1's document.py / pipeline.py
+Every fixture targets branches of indra-ocr 1.1.2's document.py / pipeline.py
 (see README.md for the coverage table). The text is original, written for these
 fixtures. Output is deterministic: reportlab runs with invariant=1 (no dates or
 random ids), rasters are lossless (Flate, no JPEG: PDFium's native and WASM JPEG
@@ -8,9 +8,10 @@ decoders may differ by a level), and the speckle noise uses a fixed seed.
 
     tools/reference/.venv/bin/python -I tools/fixtures/make_fixtures.py
 
-Needs the fonts listed in FONTS (Debian/Ubuntu: fonts-dejavu-core,
-fonts-freefont-ttf, fonts-wqy-zenhei) and Pillow built with libraqm (complex
-script shaping for the Devanagari/Bengali rasters).
+Needs the fonts listed in FONTS and PIL_FONTS (Debian/Ubuntu: fonts-dejavu-core,
+fonts-freefont-ttf, fonts-wqy-zenhei, fonts-ipafont-gothic, fonts-tlwg-loma) and
+Pillow built with libraqm (complex script shaping, bidi and vertical layout for
+the rasters).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import io
 import json
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase import pdfmetrics, ttfonts
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
@@ -43,7 +45,12 @@ FONTS = {
     "FreeSerif": "FreeSerif",
     "FreeSans": "FreeSans",
     "CJK": "WenQuanYi Zen Hei",
+    "JP": "IPAGothic",
+    # the legacy-font fixture's font (its own file: reportlab shares one font object per file)
+    "Legacy": "FreeSerif:bold",
 }
+# Rasters only (Pillow): reportlab cannot embed this CFF font.
+PIL_FONTS = {"Thai": "Loma"}
 
 
 def font_file(pattern: str) -> Path:
@@ -53,6 +60,49 @@ def font_file(pattern: str) -> Path:
 FONT_FILES = {k: font_file(v) for k, v in FONTS.items()}
 for name, path in FONT_FILES.items():
     pdfmetrics.registerFont(TTFont(name, str(path), subfontIndex=0))
+FONT_FILES.update({k: font_file(v) for k, v in PIL_FONTS.items()})
+
+# ToUnicode CMaps: reportlab writes each code's Unicode value as 4 hex digits, which
+# is wrong above U+FFFF (a character there needs a UTF-16 surrogate pair). This
+# writes UTF-16BE (the same bytes below U+FFFF), and lets a font map its glyphs to
+# other text (REMAPS: a legacy font whose codes are not the script it draws).
+_REMAP: dict[int, str] | None = None
+
+
+def _to_unicode_cmap(fontname, subset):
+    remap = _REMAP or {}
+
+    def utf16(v: int) -> str:
+        return remap.get(v, chr(v)).encode("utf-16-be").hex().upper()
+
+    cmap = ["/CIDInit /ProcSet findresource begin", "12 dict begin", "begincmap", "/CIDSystemInfo",
+            "<< /Registry (%s)" % fontname, "/Ordering (%s)" % fontname, "/Supplement 0", ">> def",
+            "/CMapName /%s def" % fontname, "/CMapType 2 def", "1 begincodespacerange",
+            "<00> <%02X>" % (len(subset) - 1), "endcodespacerange", "%d beginbfchar" % len(subset)]
+    cmap += ["<%02X> <%s>" % (i, utf16(v)) for i, v in enumerate(subset)]
+    cmap += ["endbfchar", "endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"]
+    return "\n".join(cmap)
+
+
+ttfonts.makeToUnicodeCMap = _to_unicode_cmap
+
+
+REMAPS: dict[str, dict[int, str]] = {}  # font name -> its ToUnicode remap (set by the fixture)
+_add_objects = TTFont.addObjects
+
+
+def _add_objects_remapped(self, doc):
+    """TTFont.addObjects with the font's remap applied (registerFont copies the
+    font object, so the remap is looked up by name)."""
+    global _REMAP
+    _REMAP = REMAPS.get(self.fontName)
+    try:
+        _add_objects(self, doc)
+    finally:
+        _REMAP = None
+
+
+TTFont.addObjects = _add_objects_remapped
 
 # ---------------------------------------------------------------------------
 # Text (original, written for these fixtures)
@@ -388,7 +438,8 @@ def _(path):
     c.save()
 
 
-@fixture("digital-rotated", ["/Rotate 90 with compensating content (device affine)", "landscape page", "sideways text: chars not upright, OCR'd, orientation not confident (no lines)"])
+@fixture("digital-rotated", ["p0: /Rotate 90 with compensating content (device affine), read from its layer", "p1: landscape page",
+                             "p2: text drawn outside its media box: page_turn counts it, no visible run, OCR finds nothing"])
 def _(path):
     c = new_canvas(path)
     # Page 1: /Rotate 90; content drawn rotated so it reads upright on screen.
@@ -433,7 +484,7 @@ def _(path):
 
 
 @fixture("digital-multiscript", ["text layer in many scripts", "right-to-left run order", "readable() / unreadable layer kept", "CJK line joins"],
-         configs=["auto", "ocr", "text", "auto-cjk"])
+         configs=["auto", "ocr", "text", "auto-scripts"])
 def _(path):
     c = new_canvas(path)
     x, y = 72, H - 90
@@ -513,7 +564,8 @@ def _(path):
     c.save()
 
 
-@fixture("scan-multiscript", ["recognizer scripts: Latin, Cyrillic, Greek, Devanagari, Bengali"])
+@fixture("scan-multiscript", ["recognizer scripts: Latin, Cyrillic, Greek, Devanagari, Bengali", "Devanagari/Bengali routed to world"],
+         configs=["auto", "ocr", "text", "ocr-scripts"])
 def _(path):
     img = text_image([
         ("Field notes in five scripts", "Sans", 34),
@@ -530,7 +582,7 @@ def _(path):
     c.save()
 
 
-@fixture("scan-chinese", ["script.onnx routing", "rec_cjk.onnx", "CJK joins without spaces"], configs=["auto", "ocr", "auto-cjk", "ocr-cjk"])
+@fixture("scan-chinese", ["script.onnx routing", "rec_cjk.onnx", "CJK joins without spaces"], configs=["auto", "ocr", "auto-scripts", "ocr-scripts"])
 def _(path):
     body = [
         ("三角洲泥沙输移观测", "CJK", 40),
@@ -700,6 +752,446 @@ def _(path):
     image_page(c, scan)
     c.showPage()
     tables_page(c)
+    c.save()
+
+
+# ---------------------------------------------------------------------------
+# indra-ocr 1.1 fixtures: scripts, right-to-left and vertical pages, sideways
+# tables, dark lines, list markers and leaders, a large tilt, surrogate pairs and
+# a legacy font
+# ---------------------------------------------------------------------------
+
+
+def _arabic_form(c: str, kind: str) -> str | None:
+    try:
+        return unicodedata.lookup(f"{unicodedata.name(c)} {kind} FORM")
+    except (KeyError, ValueError):
+        return None
+
+
+_LAM_ALEF = {"آ": "ﻵ", "أ": "ﻷ", "إ": "ﻹ", "ا": "ﻻ"}  # isolated; +1 final
+
+
+def shape_arabic(text: str) -> str:
+    """Logical Arabic to presentation forms (contextual glyph variants and the
+    lam-alef ligatures), still in logical order: what a renderer draws, for a
+    PDF writer without a shaping engine. PDFium maps the forms back to letters."""
+    chars, out, i = list(text), [], 0
+
+    def letter(c):
+        return _arabic_form(c, "ISOLATED") is not None or _arabic_form(c, "FINAL") is not None
+
+    def dual(c):  # joins to the next letter too
+        return _arabic_form(c, "INITIAL") is not None
+
+    def joined_before(i):
+        j = i - 1
+        while j >= 0 and unicodedata.category(chars[j]) == "Mn":
+            j -= 1
+        return j >= 0 and letter(chars[j]) and dual(chars[j])
+
+    def letter_after(i):
+        j = i + 1
+        while j < len(chars) and unicodedata.category(chars[j]) == "Mn":
+            j += 1
+        return j < len(chars) and letter(chars[j])
+
+    while i < len(chars):
+        c = chars[i]
+        if not letter(c):
+            out.append(c)
+            i += 1
+            continue
+        if c == "ل" and i + 1 < len(chars) and chars[i + 1] in _LAM_ALEF:
+            iso = _LAM_ALEF[chars[i + 1]]
+            out.append(chr(ord(iso) + 1) if joined_before(i) else iso)
+            i += 2
+            continue
+        nxt = letter_after(i) and dual(c)
+        kind = ("MEDIAL" if nxt else "FINAL") if joined_before(i) else ("INITIAL" if nxt else "ISOLATED")
+        out.append(_arabic_form(c, kind) or _arabic_form(c, "ISOLATED") or c)
+        i += 1
+    return "".join(out)
+
+
+def visual(text: str) -> str:
+    """A right-to-left line in visual order (left to right on the page)."""
+    from indra_ocr.rtl import flip
+
+    return flip(text, base_rtl=True)
+
+
+def rtl_image(lines: list[tuple[str, str, int, int]], size_px=(1275, 1650), top=140) -> Image.Image:
+    """Right-to-left lines (text, font key, pixel size, right edge x) drawn with Pillow
+    (libraqm: bidi and shaping), top-down; an empty text skips its size."""
+    img = Image.new("L", size_px, 255)
+    d = ImageDraw.Draw(img)
+    y = top
+    for text, font, px, right in lines:
+        if text:
+            f = ImageFont.truetype(str(FONT_FILES[font]), px, layout_engine=ImageFont.Layout.RAQM)
+            d.text((right, y), text, font=f, fill=20, direction="rtl", anchor="ra")
+            y += int(px * 1.7)
+        else:
+            y += px
+    return img
+
+
+AR_TITLE = "نقل الرواسب في دلتا صغيرة"
+AR_RIGHT = [
+    "تتغير الدلتا الصغيرة خلال أسابيع قليلة،",
+    "ولذلك فهي مختبر طبيعي لدراسة حركة",
+    "الطين والرمل بين القنوات والمسطحات.",
+    "أجرينا القياسات في 12 محطة على طول",
+    "القناة الرئيسية وفرعيها خلال موسم واحد.",
+    "سجلت أجهزة العكارة القيم كل 10 دقائق،",
+    "واستخدمنا جهاز GPS لتحديد المواقع.",
+]
+AR_LEFT = [
+    "حمل الفرع الشرقي معظم الحمولة العالقة",
+    "أثناء المد، بينما صدر الفرع الغربي",
+    "الرواسب أثناء الجزر. وكان صافي النقل",
+    "باتجاه اليابسة بنسبة 65 في المئة تقريبا،",
+    "وهو ما يتفق مع امتلاء القناة الرئيسية",
+    "قرب مصبها. انظر الجدول 2 في الملحق B.",
+]
+
+
+@fixture("scan-arabic", ["Arabic scan, two columns (right column first)", "script routing to rec_rtl", "RTL page: order on mirrored boxes",
+                         "digits and Latin inside RTL lines (rtl.flip)"],
+         configs=["auto", "ocr", "auto-scripts", "ocr-scripts"])
+def _(path):
+    img = Image.new("L", (1275, 1650), 255)
+    d = ImageDraw.Draw(img)
+    f = ImageFont.truetype(str(FONT_FILES["FreeSerif"]), 30, layout_engine=ImageFont.Layout.RAQM)
+    ft = ImageFont.truetype(str(FONT_FILES["FreeSerif"]), 44, layout_engine=ImageFont.Layout.RAQM)
+    d.text((1165, 150), AR_TITLE, font=ft, fill=20, direction="rtl", anchor="ra")
+    for right, lines in ((1165, AR_RIGHT), (615, AR_LEFT)):
+        y = 260
+        for line in lines:
+            d.text((right, y), line, font=f, fill=20, direction="rtl", anchor="ra")
+            y += 52
+    c = new_canvas(path)
+    image_page(c, scanify(img, seed=21))
+    c.save()
+
+
+@fixture("scan-hebrew", ["Hebrew lines (rec_rtl)", "RTL page: lone bullet markers join the item on their left (tidy_lines rtl)"],
+         configs=["auto", "ocr", "auto-scripts", "ocr-scripts"])
+def _(path):
+    img = Image.new("L", (1275, 1650), 255)
+    d = ImageDraw.Draw(img)
+    fs = str(FONT_FILES["FreeSerif"])
+    f = ImageFont.truetype(fs, 32, layout_engine=ImageFont.Layout.RAQM)
+    ft = ImageFont.truetype(fs, 46, layout_engine=ImageFont.Layout.RAQM)
+    right = 1160
+    d.text((right, 150), "תצפיות שדה בדלתא קטנה", font=ft, fill=20, direction="rtl", anchor="ra")
+    y = 250
+    for line in ["הדלתא הקטנה משנה את צורתה בתוך שבועות ספורים,",
+                 "ולכן היא מעבדה טבעית לחקר תנועת הבוץ והחול.",
+                 "מדדנו עכירות, עומק ודגימות קרקעית ב-12 תחנות:"]:
+        d.text((right, y), line, font=f, fill=20, direction="rtl", anchor="ra")
+        y += 56
+    y += 20
+    for item in ["כיול כל חיישן מול תקן פורמזין.", "מדידת עומק לאורך חתכים קבועים.", "ניפוי, ייבוש ושקילה של כל דגימה."]:
+        d.text((right, y), "•", font=f, fill=20, direction="rtl", anchor="ra")  # the marker, set apart
+        d.text((right - 60, y), item, font=f, fill=20, direction="rtl", anchor="ra")
+        y += 56
+    y += 20
+    for line in ["התוצאות מראות הסעה נטו לכיוון היבשה,", "בהתאם להתמלאות הערוץ הראשי ליד שפכו."]:
+        d.text((right, y), line, font=f, fill=20, direction="rtl", anchor="ra")
+        y += 56
+    c = new_canvas(path)
+    image_page(c, scanify(img, seed=22))
+    c.save()
+
+
+def arabic_layer_page(c, actual_text: bool) -> None:
+    """Arabic set right-aligned in a text layer (shaped glyphs, ToUnicode to letters).
+    actual_text: each word also carries its letters as /ActualText (logical order):
+    pdfium then lays the letters out left to right, so the layer reads in visual order."""
+
+    def utf16(s: str) -> str:
+        return "<FEFF" + s.encode("utf-16-be").hex().upper() + ">"
+
+    def line(text: str, y: float, size: float) -> None:
+        c.setFont("FreeSerif", size)
+        if not actual_text:
+            c.drawRightString(W - 72, y, visual(shape_arabic(text)))
+            return
+        # visual order of words (and numbers), each word drawn left to right
+        words = visual(text).split(" ")
+        x = W - 72 - pdfmetrics.stringWidth(visual(shape_arabic(text)), "FreeSerif", size)
+        for w in words:
+            glyphs = visual(shape_arabic(visual(w))) if any(unicodedata.bidirectional(ch) in ("R", "AL") for ch in w) else w
+            c._code.append(f"/Span <</ActualText {utf16(visual(w))}>> BDC")
+            c.drawString(x, y, glyphs)
+            c._code.append("EMC")
+            x += pdfmetrics.stringWidth(glyphs + " ", "FreeSerif", size)
+
+    lines = AR_RIGHT + AR_LEFT
+    if actual_text:
+        # No neutral punctuation: PDFium WASM (@embedpdf/pdfium 2.15.1) and pypdfium2
+        # 5.14.0 put a comma or full stop at the end of an RTL word on different sides
+        # of the word in this layer (the text-page char order differs).
+        lines = [t.replace("،", "").replace(".", "") for t in lines]
+    y = H - 90
+    line(AR_TITLE, y, 20)
+    y -= 40
+    for text in lines:
+        line(text, y, 13)
+        y -= 22
+
+
+@fixture("digital-arabic", ["Arabic text layer in logical order (trusted)", "layer check: router agrees (rtl)", "RTL page: text-layer lines ordered mirrored"],
+         configs=["auto", "ocr", "text", "auto-scripts"])
+def _(path):
+    c = new_canvas(path)
+    arabic_layer_page(c, actual_text=False)
+    c.save()
+
+
+@fixture("digital-arabic-visual", ["right-to-left text in visual order (ActualText per word): VISUAL_RTL, not trusted",
+                                   "OCR reads the page (scripts); no neutral punctuation (PDFium builds differ there)"],
+         configs=["auto-scripts", "ocr-scripts"])
+def _(path):
+    c = new_canvas(path)
+    arabic_layer_page(c, actual_text=True)
+    c.save()
+
+
+@fixture("scan-world", ["world recognizer: Devanagari, Thai, Tamil, Ethiopic", "Georgian: router unsure, read by base and world (higher confidence wins)",
+                        "world LM"],
+         configs=["auto", "ocr", "auto-scripts", "ocr-scripts"])
+def _(path):
+    img = text_image([
+        ("Field notes in five scripts", "Sans", 34),
+        ("", "Sans", 20),
+        ("नदी का मुहाना कुछ हफ्तों में बदल जाता है।", "FreeSerif", 32),
+        ("हमने बारह स्थानों पर पानी की गहराई मापी।", "FreeSerif", 32),
+        ("สามเหลี่ยมปากแม่น้ำเปลี่ยนรูปร่างภายในไม่กี่สัปดาห์", "Thai", 32),
+        ("เราวัดความขุ่นของน้ำทุกสิบนาที", "Thai", 32),
+        ("დელტა რამდენიმე კვირაში იცვლის ფორმას.", "FreeSerif", 32),
+        ("ჩვენ გავზომეთ წყლის სიღრმე თორმეტ წერტილში.", "FreeSerif", 32),
+        ("நதி முகத்துவாரம் சில வாரங்களில் மாறுகிறது.", "FreeSerif", 30),
+        ("ወንዙ በጥቂት ሳምንታት ውስጥ ቅርጹን ይለውጣል።", "FreeSerif", 32),
+        ("Turbidity peaked two hours after high water.", "Sans", 26),
+    ])
+    c = new_canvas(path)
+    image_page(c, scanify(img, seed=23))
+    c.save()
+
+
+@fixture("scan-korean", ["Korean (rec_cjk reads Hangul as jamo; NFC composes syllables)", "cjk LM"],
+         configs=["auto", "ocr", "auto-scripts", "ocr-scripts"])
+def _(path):
+    img = text_image([
+        ("삼각주 퇴적물 관측 보고서", "CJK", 40),
+        ("", "CJK", 16),
+        ("작은 조석 삼각주는 몇 주 만에 모양이 바뀝니다.", "CJK", 30),
+        ("그래서 고운 진흙과 모래가 수로와 갯벌 사이를", "CJK", 30),
+        ("어떻게 이동하는지 연구하기 좋은 자연 실험실입니다.", "CJK", 30),
+        ("우리는 열두 지점에서 한 계절 동안 관측했습니다.", "CJK", 30),
+        ("탁도계는 10분마다 값을 기록했습니다.", "CJK", 30),
+        ("Station A1: 수심 2.4 m", "CJK", 30),
+    ])
+    c = new_canvas(path)
+    image_page(c, scanify(img, seed=24))
+    c.save()
+
+
+JA_TEXT = ("小さな潮汐三角州は数週間で形を変えるため、細かい泥や砂が水路と干潟の間をどのように動くかを調べる自然の実験室として役に立つ。"
+           "本稿では、本流と二つの分流に沿った十二の地点で一季節にわたって行った観測をまとめる。"
+           "濁度計、繰り返しの測深、採泥を組み合わせた。濁度計は十分ごとに記録し、測深は大潮のたびに繰り返した。"
+           "試料は水分の損失を抑えるため当日にふるい分けて重さを量り、すべての値を現地の複製と照合した。"
+           "東の分流は上げ潮の間に浮遊土砂の大部分を運び、西の分流は下げ潮の間に土砂を外へ運び出した。"
+           "季節を通じた正味の輸送は陸側に向かい、河口付近での本流の埋積と一致していた。")
+
+
+@fixture("scan-vertical-ja", ["vertical Japanese scan: orient.onnx class 4 (VERTICAL)", "page turned a quarter turn, every line to rec_cjk",
+                              "order from xycut_blocks (note order=xycut)", "boxes mapped back (x, y) -> (W - y, x)"],
+         configs=["auto", "ocr", "auto-scripts", "ocr-scripts"])
+def _(path):
+    img = Image.new("L", (1275, 1650), 255)
+    d = ImageDraw.Draw(img)
+    px, top = 30, 130
+    f = ImageFont.truetype(str(FONT_FILES["JP"]), px, layout_engine=ImageFont.Layout.RAQM)
+    per = (1650 - 2 * top) // px
+    x = 1275 - 130 - px
+    for i in range(0, len(JA_TEXT), per):
+        d.text((x, top), JA_TEXT[i:i + per], font=f, fill=20, direction="ttb", language="ja")
+        x -= 2 * px
+    c = new_canvas(path)
+    image_page(c, scanify(img, seed=25))
+    c.save()
+
+
+@fixture("digital-vertical-ja", ["vertical text layer (vertical_layout: steps go down)", "layer read in the page turned a quarter turn (frame 3)",
+                                 "a horizontal title on a vertical page becomes a sideways run"],
+         configs=["auto", "ocr", "text", "auto-scripts"])
+def _(path):
+    c = new_canvas(path)
+    size, top = 14, H - 110
+    c.setFont("JP", 11)
+    c.drawString(72, H - 60, "三角州の土砂輸送（縦書きの試料）")  # horizontal running title
+    per = int((top - 72) / size)
+    x = W - 90
+    for i in range(0, len(JA_TEXT), per):
+        y = top
+        for ch in JA_TEXT[i:i + per]:
+            c.setFont("JP", size)
+            c.drawString(x, y, ch)
+            y -= size
+        x -= size * 1.9
+    c.save()
+
+
+SIDE_TABLE = TABLE1 + [["C2", "1.6", "49.8", "74"], ["D1", "2.9", "22.4", "51"]]
+
+
+@fixture("digital-sideways", ["p0: /Rotate 90 on upright content: page_turn, read with set_rotation(0)",
+                              "p1: table drawn sideways without /Rotate: page_turn, layer read turned (rot90 path)",
+                              "p1: upright caption on the turned page: a sideways run read as its own line"],
+         configs=["auto", "ocr", "text"])
+def _(path):
+    c = new_canvas(path)
+    # Page 1: a landscape table page (792 x 612) shown portrait by /Rotate 90 (reportlab
+    # swaps the media box with the rotation: draw on 792 x 612).
+    c.setPageRotation(90)
+    y = heading(c, "Table 4: Station summary (landscape page)", 72, W - 80)
+    grid_table(c, 72, y - 10, [140, 140, 180, 160], SIDE_TABLE, row_h=24, size=11)
+    c.showPage()
+    c.setPageRotation(0)
+    # Page 2: portrait page, the table drawn turned 90 degrees counter-clockwise.
+    c.setPageSize((W, H))
+    c.saveState()
+    c.translate(90, 70)  # x runs up the page, y to the left: rows go right
+    c.rotate(90)
+    y = heading(c, "Table 5: Station summary (set sideways)", 0, 0)
+    grid_table(c, 0, y - 10, [130, 130, 170, 150], SIDE_TABLE, row_h=22, size=10.5)
+    c.restoreState()
+    c.setFont("Serif", 10)
+    c.drawString(72, 40, "Turn the page to read Table 5.")
+    c.save()
+
+
+TOC = [("1", "Introduction", "3"), ("2", "Field programme", "5"), ("3", "Sediment budget", "9"), ("4", "Discussion", "14")]
+
+
+@fixture("digital-toc", ["light-on-dark banner and table head (is_dark_line: read inverted)", "dot leaders and fill-in rules (tidy_lines drops them)",
+                         "lone list markers set apart join their item (tidy_lines, text-layer and recognizer tokens)"],
+         configs=["auto", "ocr", "text"])
+def _(path):
+    c = new_canvas(path)
+    # banner: white text on a black band
+    c.setFillColorRGB(0, 0, 0)
+    c.rect(54, H - 120, W - 108, 50, fill=1, stroke=0)
+    c.setFillColorRGB(1, 1, 1)
+    c.setFont("Sans-Bold", 22)
+    c.drawString(72, H - 103, "Delta Field Report 2026")
+    c.setFillColorRGB(0, 0, 0)
+    y = heading(c, "Contents", 72, H - 160)
+    c.setFont("Serif", 11)
+    for num, title, page in TOC:
+        c.drawString(72, y, f"{num} {title}")
+        x0 = 72 + pdfmetrics.stringWidth(f"{num} {title}", "Serif", 11) + 30
+        c.drawString(x0, y, "." * int((W - 130 - x0) / pdfmetrics.stringWidth(".", "Serif", 11)))
+        c.drawRightString(W - 72, y, page)
+        y -= 20
+    y -= 16
+    y = heading(c, "Checklist", 72, y)
+    c.setFont("Serif", 11)
+    for mark, item in [("•", "Calibrate each sensor before the survey."), ("•", "Mark every station with two stakes."),
+                       ("1.", "Record the depth at spring tide."), ("2.", "Sieve and weigh the grab samples."), ("(a)", "Keep a field duplicate.")]:
+        c.drawString(80, y, mark)
+        c.drawString(112, y, item)
+        y -= 20
+    y -= 16
+    y = heading(c, "Sample log", 72, y)
+    # a table with a dark head row (white text)
+    col_w, row_h = [120, 120, 140], 22
+    rows = [["Sample", "Station", "Mass (g)"], ["S-01", "A1", "412.5"], ["S-02", "B2", "388.0"], ["S-03", "C1", "455.2"]]
+    c.setFillColorRGB(0.1, 0.1, 0.1)
+    c.rect(72, y - row_h, sum(col_w), row_h, fill=1, stroke=0)
+    for r, row in enumerate(rows):
+        c.setFillColorRGB(1, 1, 1) if r == 0 else c.setFillColorRGB(0, 0, 0)
+        c.setFont("Sans-Bold" if r == 0 else "Sans", 10)
+        for k, cell in enumerate(row):
+            c.drawString(72 + sum(col_w[:k]) + 6, y - (r + 1) * row_h + 7, cell)
+    c.setFillColorRGB(0, 0, 0)
+    c.setLineWidth(0.6)
+    for r in range(1, len(rows) + 1):
+        c.line(72, y - r * row_h, 72 + sum(col_w), y - r * row_h)
+    y -= len(rows) * row_h + 36
+    c.setFont("Serif", 11)
+    for label in ["Observer", "Date"]:
+        c.drawString(72, y, f"{label}:")
+        c.drawString(150, y, "_" * 30)
+        y -= 24
+    c.drawString(72, y, "Signature:")
+    c.drawString(150, y, "." * 60)
+    c.save()
+
+
+@fixture("scan-tilt30", ["page tilted 30 degrees (deskew searches +-45)", "boxes mapped back through the tilt"],
+         configs=["auto", "ocr"])
+def _(path):
+    full = render_gray(raster_of("digital-article"), 0, 150)
+    block = full.crop((90, 120, 1185, 900)).rotate(30, resample=Image.BICUBIC, expand=True, fillcolor=255)
+    img = Image.new("L", (1275, 1650), 255)
+    img.paste(block, ((1275 - block.width) // 2, (1650 - block.height) // 2))
+    c = new_canvas(path)
+    image_page(c, scanify(img, seed=26))
+    c.save()
+
+
+@fixture("digital-math-italic", ["characters above U+FFFF in a text layer (UTF-16 surrogate pairs: math italic letters)"],
+         configs=["auto", "ocr", "text"])
+def _(path):
+    c = new_canvas(path)
+    y = heading(c, "6 Notation", 72, H - 90)
+    lines = [
+        "Let 𝑥 be the water depth and 𝑣 the mean velocity at a station.",
+        "The flux per unit width is then 𝑞 = 𝑥 𝑣, measured in square metres per second.",
+        "Over one tidal cycle the suspended load is the integral of 𝑞 times the",
+        "concentration, which we write as 𝐿 for the whole season. The angle 𝛼",
+        "describes the slope of the bed; small values of 𝛼 mean a flat channel.",
+    ]
+    c.setFont("FreeSerif", 12)
+    for line in lines:
+        c.drawString(72, y, line)
+        y -= 18
+    c.save()
+
+
+# Devanagari drawn from a font whose ToUnicode stores Latin codes, like the legacy
+# Hindi fonts (Kruti Dev, DevLys): the layer says Latin while the page shows Devanagari.
+LEGACY_LINES = [
+    "नदी का पानी तेज बहता है",
+    "हम बारह जगह पर गहराई मापते हैं",
+    "पानी का रंग मटमैला है",
+    "रेत और मिट्टी नदी के साथ बहती है",
+    "हर सुबह नमूना लेते हैं",
+    "मौसम के अंत तक नतीजे आए",
+    "नहर का तल ऊपर उठा है",
+]
+
+
+@fixture("digital-legacy-hindi", ["legacy font: a layer of Latin codes drawn as Devanagari (layer check: router says world) -> NOT_THE_PAGE, OCR"],
+         configs=["auto", "text", "auto-scripts"])
+def _(path):
+    letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    remap: dict[int, str] = {}
+    for ch in "".join(LEGACY_LINES):
+        if not ch.isspace() and ord(ch) not in remap:
+            remap[ord(ch)] = letters[len(remap) % len(letters)]
+    REMAPS["Legacy"] = remap
+    c = new_canvas(path)
+    y = heading(c, "Field diary", 72, H - 90)
+    c.setFont("Legacy", 18)
+    for line in LEGACY_LINES:
+        c.drawString(72, y, line)
+        y -= 30
     c.save()
 
 

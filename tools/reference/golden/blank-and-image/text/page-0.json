@@ -1,1 +1,1 @@
-{"final":{"page":0,"source":"ocr","rotation":0,"skew":0.0,"note":"no text layer; order=model","lines":[],"markdown":"","blocks":[],"text":"","timing_keys":["det_ms","order_ms","orient_ms","rec_ms","render_ms","text_ms","total_ms"]}}
+{"final":{"page":0,"source":"ocr","rotation":0,"skew":0.0,"vertical":false,"note":"no text layer; order=model","lines":[],"markdown":"","blocks":[],"text":"","timing_keys":["det_ms","order_ms","orient_ms","rec_ms","render_ms","text_ms","total_ms"]}}

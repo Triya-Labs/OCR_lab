@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-arabic",
+ "config": "ocr-scripts",
+ "options": {
+  "models": "scripts",
+  "mode": "ocr"
+ },
+ "password": null,
+ "pdf_sha256": "286736231d65e69bc695a0451624407166e71a4381bae88f73773129dd0e2d0f",
+ "pages": 1
+}

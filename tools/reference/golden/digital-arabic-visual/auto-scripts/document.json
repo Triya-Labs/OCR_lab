@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-arabic-visual",
+ "config": "auto-scripts",
+ "options": {
+  "models": "scripts",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "3470d54f356e7710abb81c608c622827004dd710630791884eae0bc18aedba8b",
+ "pages": 1
+}

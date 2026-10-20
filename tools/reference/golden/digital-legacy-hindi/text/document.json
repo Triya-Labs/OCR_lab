@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-legacy-hindi",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "9abaf2d50acf4c12a687b3c4430130a277934e22f3cd4fbc9c8acf9c3dbf4a37",
+ "pages": 1
+}

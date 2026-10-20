@@ -2,9 +2,12 @@
 own pack manifest), verify their sha256, and lay out one model folder per golden
 configuration:
 
-    .models/core  det, rec, order, orient, meta.json            (the app's default install)
-    .models/cjk   core + script, rec_cjk                        (Chinese pack installed)
-    .models/math  core + mathcls, math_enc, math_dec_*, math_meta.json
+    .models/core     indra-core: det, rec, order, orient, script, lm.npz, meta.json   (the app's default install)
+    .models/scripts  core + cjk + rtl + world (rec_<group>, lm_<group>.npz)          (Python's default download)
+    .models/math     scripts + mathcls, math_enc, math_dec_*, math_meta.json            (Python's --math download)
+
+Files already in the repo's model cache (.cache/models, from `pnpm models`) are
+used when their sha256 matches; the rest are downloaded at the pinned commit.
 
     .venv/bin/python -I fetch_models.py
 """
@@ -14,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -21,7 +25,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE.parent.parent / "packages" / "packs" / "src" / "packs.json"
 STORE = HERE / ".models"
-LAYOUT = {"core": ["indra-core@v3.1"], "cjk": ["indra-core@v3.1", "indra-cjk@v3.1"], "math": ["indra-core@v3.1", "indra-math@v3.1"]}
+CACHE = HERE.parent.parent / ".cache" / "models"
+CORE = ["indra-core@v1.1"]
+SCRIPTS = CORE + ["indra-cjk@v1.1", "indra-rtl@v1.1", "indra-world@v1.1"]
+LAYOUT = {"core": CORE, "scripts": SCRIPTS, "math": SCRIPTS + ["indra-math@v1.1"]}
 
 
 def sha256(p: Path) -> str:
@@ -34,6 +41,10 @@ def sha256(p: Path) -> str:
 
 def fetch(url: str, dest: Path, expect: str) -> None:
     if dest.exists() and sha256(dest) == expect:
+        return
+    cached = CACHE / dest.name
+    if cached.is_file() and sha256(cached) == expect:
+        shutil.copyfile(cached, dest)
         return
     tmp = dest.with_suffix(dest.suffix + ".part")
     for attempt in range(4):

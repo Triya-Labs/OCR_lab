@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-vertical-ja",
+ "config": "auto-scripts",
+ "options": {
+  "models": "scripts",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "adee5808c865b930d66ad33c6e6edbdb01846fba9a13226ad2ae57d9028f0462",
+ "pages": 1
+}

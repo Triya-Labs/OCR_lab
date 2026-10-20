@@ -1,0 +1,11 @@
+{
+ "fixture": "scan-korean",
+ "config": "auto",
+ "options": {
+  "models": "core",
+  "mode": "auto"
+ },
+ "password": null,
+ "pdf_sha256": "77db026f1dcc7bec20c2c1f92d24b0e625599a6b471f9f7a99029289a7e2cdb8",
+ "pages": 1
+}

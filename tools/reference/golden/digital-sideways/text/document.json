@@ -1,0 +1,11 @@
+{
+ "fixture": "digital-sideways",
+ "config": "text",
+ "options": {
+  "models": "core",
+  "mode": "text"
+ },
+ "password": null,
+ "pdf_sha256": "d4b5ca2a540b5681f3b6d17eb679a1723d2fce28f94823e312096587d2660e7c",
+ "pages": 2
+}
