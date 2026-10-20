@@ -4,8 +4,16 @@
 // (glyphless.ts: any script), stretched over the line's box. Pages read from
 // their text layer are left untouched; on hybrid pages only lines without
 // text-layer characters get a layer (the ones Indra OCR'd).
+//
+// Lines of a vertical page (Chinese, Japanese columns) run top to bottom: the
+// characters go down the column, glyph tops to the right, as PDF writers set
+// vertical text in a horizontal font. Right-to-left lines are written in visual
+// order (indra-ocr's rtl.flip: brackets as the shapes drawn), as PDF producers
+// write them; readers turn them back into logical order (PDFium exactly,
+// brackets included; pdftotext per word).
 
 import type { PageResult } from '@ocr-lab/engine-api';
+import { flip, hasRtl, rtlBase } from '@ocr-lab/indra-ts';
 import type { PdfDocument, PdfPage } from '@ocr-lab/pdfium';
 import { DESCENT, GLYPH_ADVANCE, UNITS_PER_EM, glyphlessFont } from './glyphless';
 
@@ -51,6 +59,14 @@ export function lineMatrix(bl: Pt, br: Pt, tl: Pt, n: number): Matrix {
   return [u[0] / w0, u[1] / w0, v[0], v[1], bl[0] + d * v[0], bl[1] + d * v[1]];
 }
 
+/**
+ * The characters a line's text object draws, left to right along its baseline:
+ * right-to-left text in visual order, a mirrored bracket as its drawn shape.
+ */
+export function drawnText(text: string): string {
+  return hasRtl(text) ? flip(text, true, rtlBase(text)) : text;
+}
+
 function pageLayer(
   page: PdfPage,
   p: PageResult,
@@ -89,7 +105,11 @@ function pageLayer(
           continue;
         }
       }
-      add(l.text, lineMatrix(P(x0, y1), P(x1, y1), P(x0, y0), n));
+      // A column: the baseline runs down its left edge, glyph tops to the right.
+      const m = p.vertical
+        ? lineMatrix(P(x0, y0), P(x0, y1), P(x1, y0), n)
+        : lineMatrix(P(x0, y1), P(x1, y1), P(x0, y0), n);
+      add(drawnText(l.text), m);
       lines++;
     }
   } finally {

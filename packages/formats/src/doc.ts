@@ -12,7 +12,7 @@ import {
 export interface ExportDoc {
   /** The PDF's file name. */
   file: string;
-  /** "indra-ocr@0.3.1+models-v3.1" */
+  /** "indra-ocr@1.1.2+models-v1.1.0" */
   engine: string;
   options: EngineOptions;
   /** Done pages in the run's reading order (a page range keeps its order). */

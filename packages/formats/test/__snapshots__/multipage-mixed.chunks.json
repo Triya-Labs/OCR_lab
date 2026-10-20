@@ -8,26 +8,26 @@
    "polygon": [
     [
      54.5,
-     29.84
+     29.66
     ],
     [
-     217.73,
-     29.84
+     217.76,
+     29.66
     ],
     [
-     217.73,
-     37.69
+     217.76,
+     37.62
     ],
     [
      54.5,
-     37.69
+     37.62
     ]
    ],
    "bbox": [
     54.5,
-    29.84,
-    217.73,
-    37.69
+    29.66,
+    217.76,
+    37.62
    ],
    "section_hierarchy": {},
    "images": {}
@@ -39,113 +39,81 @@
    "page": 0,
    "polygon": [
     [
-     458.28,
-     29.99
+     458.21,
+     29.7
     ],
     [
-     558.04,
-     29.99
+     558.07,
+     29.7
     ],
     [
-     558.04,
-     37.66
+     558.07,
+     37.76
     ],
     [
-     458.28,
-     37.66
+     458.21,
+     37.76
     ]
    ],
    "bbox": [
-    458.28,
-    29.99,
-    558.04,
-    37.66
+    458.21,
+    29.7,
+    558.07,
+    37.76
    ],
    "section_hierarchy": {},
    "images": {}
   },
   {
-   "id": "/page/0/PageFooter/2",
-   "block_type": "PageFooter",
-   "html": "",
-   "page": 0,
-   "polygon": [
-    [
-     291.17,
-     756.25
-    ],
-    [
-     319.82,
-     756.25
-    ],
-    [
-     319.82,
-     764.06
-    ],
-    [
-     291.17,
-     764.06
-    ]
-   ],
-   "bbox": [
-    291.17,
-    756.25,
-    319.82,
-    764.06
-   ],
-   "section_hierarchy": {},
-   "images": {}
-  },
-  {
-   "id": "/page/0/SectionHeader/3",
+   "id": "/page/0/SectionHeader/2",
    "block_type": "SectionHeader",
    "html": "<h2>Sediment Transport in a Small Tidal Delta</h2>",
    "page": 0,
    "polygon": [
     [
-     71.82,
-     76.72
+     71.78,
+     76.61
     ],
     [
-     500.54,
-     76.72
+     499,
+     76.61
     ],
     [
-     500.54,
+     499,
      93.02
     ],
     [
-     71.82,
+     71.78,
      93.02
     ]
    ],
    "bbox": [
-    71.82,
-    76.72,
-    500.54,
+    71.78,
+    76.61,
+    499,
     93.02
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/3"
+    "2": "/page/0/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/0/Text/4",
+   "id": "/page/0/Text/3",
    "block_type": "Text",
    "html": "<p block-type=\"Text\">R. Okafor, L. Haddad and M. Lindqvist · Coastal Field Station</p>",
    "page": 0,
    "polygon": [
     [
      71.24,
-     104.44
+     104.33
     ],
     [
-     358.78,
-     104.44
+     358.81,
+     104.33
     ],
     [
-     358.78,
+     358.81,
      114.16
     ],
     [
@@ -155,289 +123,289 @@
    ],
    "bbox": [
     71.24,
-    104.44,
-    358.78,
+    104.33,
+    358.81,
     114.16
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/3"
+    "2": "/page/0/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/0/SectionHeader/5",
+   "id": "/page/0/SectionHeader/4",
    "block_type": "SectionHeader",
    "html": "<h2>1 Introduction</h2>",
    "page": 0,
    "polygon": [
     [
      72.72,
-     131.8
+     131.72
     ],
     [
      176.33,
-     131.8
+     131.72
     ],
     [
      176.33,
-     142.02
+     141.8
     ],
     [
      72.72,
-     142.02
+     141.8
     ]
    ],
    "bbox": [
     72.72,
-    131.8,
+    131.72,
     176.33,
-    142.02
+    141.8
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/5"
+    "2": "/page/0/SectionHeader/4"
+   },
+   "images": {}
+  },
+  {
+   "id": "/page/0/Text/5",
+   "block_type": "Text",
+   "html": "<p block-type=\"Text\">Small tidal deltas change shape within weeks, which makes them useful natural laboratories for studying how fine sediment moves between channels and flats. This note summarizes one season of measurements taken at twelve stations along the main channel and its two distributaries.</p>",
+   "page": 0,
+   "polygon": [
+    [
+     71.1,
+     155.77
+    ],
+    [
+     539.89,
+     155.77
+    ],
+    [
+     539.89,
+     206.75
+    ],
+    [
+     71.1,
+     206.75
+    ]
+   ],
+   "bbox": [
+    71.1,
+    155.77,
+    539.89,
+    206.75
+   ],
+   "section_hierarchy": {
+    "2": "/page/0/SectionHeader/4"
    },
    "images": {}
   },
   {
    "id": "/page/0/Text/6",
    "block_type": "Text",
-   "html": "<p block-type=\"Text\">Small tidal deltas change shape within weeks, which makes them useful natural laboratories for studying how fine sediment moves between channels and flats. This note summarizes one season of measurements taken at twelve stations along the main channel and its two distributaries.</p>",
-   "page": 0,
-   "polygon": [
-    [
-     71.14,
-     155.88
-    ],
-    [
-     539.86,
-     155.88
-    ],
-    [
-     539.86,
-     206.57
-    ],
-    [
-     71.14,
-     206.57
-    ]
-   ],
-   "bbox": [
-    71.14,
-    155.88,
-    539.86,
-    206.57
-   ],
-   "section_hierarchy": {
-    "2": "/page/0/SectionHeader/5"
-   },
-   "images": {}
-  },
-  {
-   "id": "/page/0/Text/7",
-   "block_type": "Text",
    "html": "<p block-type=\"Text\">We combined turbidity sensors, repeated depth soundings and grab samples. The sensors logged every ten minutes, while the soundings were repeated at each spring tide. Grab samples were sieved and weighed on the same day to limit moisture loss, and every value was checked against a field duplicate.</p>",
    "page": 0,
    "polygon": [
     [
-     71.14,
+     71.1,
      219.02
     ],
     [
-     524.41,
+     524.45,
      219.02
     ],
     [
-     524.41,
-     271.3
+     524.45,
+     271.33
     ],
     [
-     71.14,
-     271.3
+     71.1,
+     271.33
     ]
    ],
    "bbox": [
-    71.14,
+    71.1,
     219.02,
-    524.41,
-    271.3
+    524.45,
+    271.33
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/5"
+    "2": "/page/0/SectionHeader/4"
    },
    "images": {}
   },
   {
-   "id": "/page/0/ListGroup/8",
+   "id": "/page/0/ListGroup/7",
    "block_type": "ListGroup",
    "html": "<p block-type='ListGroup'><ul><li block-type=\"ListItem\">Turbidity peaked two hours after high water at every station.</li><li block-type=\"ListItem\">Channel depth decreased by up to 0.4 m over the season.</li><li block-type=\"ListItem\">Fine sand dominated the samples from the eastern flats.</li></ul></p>",
    "page": 0,
    "polygon": [
     [
      78.84,
-     282.06
+     282.1
     ],
     [
-     419.18,
-     282.06
+     419.22,
+     282.1
     ],
     [
-     419.18,
-     320.54
+     419.22,
+     320.65
     ],
     [
      78.84,
-     320.54
+     320.65
     ]
    ],
    "bbox": [
     78.84,
-    282.06,
-    419.18,
-    320.54
+    282.1,
+    419.22,
+    320.65
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/5"
+    "2": "/page/0/SectionHeader/4"
    },
    "images": {}
   },
   {
-   "id": "/page/0/SectionHeader/9",
+   "id": "/page/0/SectionHeader/8",
    "block_type": "SectionHeader",
    "html": "<h2>2 Methods</h2>",
    "page": 0,
    "polygon": [
     [
-     71.24,
-     330.44
+     71.28,
+     330.55
     ],
     [
-     148.43,
-     330.44
+     148.39,
+     330.55
     ],
     [
-     148.43,
-     340.24
+     148.39,
+     340.09
     ],
     [
-     71.24,
-     340.24
+     71.28,
+     340.09
     ]
    ],
    "bbox": [
-    71.24,
-    330.44,
-    148.43,
-    340.24
+    71.28,
+    330.55,
+    148.39,
+    340.09
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/9"
+    "2": "/page/0/SectionHeader/8"
    },
    "images": {}
   },
   {
-   "id": "/page/0/Text/10",
+   "id": "/page/0/Text/9",
    "block_type": "Text",
    "html": "<p block-type=\"Text\">Station positions were fixed with a differential receiver and marked with stakes. Each transect was surveyed twice by different observers, and the mean of the two profiles was used. Where the profiles disagreed by more than ten centimetres, the transect was surveyed a third time on the next tide.</p>",
    "page": 0,
    "polygon": [
     [
      71.1,
-     353.92
+     353.88
     ],
     [
      538.34,
-     353.92
+     353.88
     ],
     [
      538.34,
-     406.55
+     406.51
     ],
     [
      71.1,
-     406.55
+     406.51
     ]
    ],
    "bbox": [
     71.1,
-    353.92,
+    353.88,
     538.34,
-    406.55
+    406.51
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/9"
+    "2": "/page/0/SectionHeader/8"
    },
    "images": {}
   },
   {
-   "id": "/page/0/ListGroup/11",
+   "id": "/page/0/ListGroup/10",
    "block_type": "ListGroup",
    "html": "<p block-type='ListGroup'><ul><li block-type=\"ListItem\">1. Calibrate each sensor against formazin standards.</li><li block-type=\"ListItem\">2. Record depth along fixed transects at spring tide.</li><li block-type=\"ListItem\">3. Sieve, dry and weigh every grab sample on site.</li></ul></p>",
    "page": 0,
    "polygon": [
     [
      77.29,
-     417.1
+     417.06
     ],
     [
      361.98,
-     417.1
+     417.06
     ],
     [
      361.98,
-     455.51
+     455.54
     ],
     [
      77.29,
-     455.51
+     455.54
     ]
    ],
    "bbox": [
     77.29,
-    417.1,
+    417.06,
     361.98,
-    455.51
+    455.54
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/9"
+    "2": "/page/0/SectionHeader/8"
    },
    "images": {}
   },
   {
-   "id": "/page/0/SectionHeader/12",
+   "id": "/page/0/SectionHeader/11",
    "block_type": "SectionHeader",
    "html": "<h2>3 Results</h2>",
    "page": 0,
    "polygon": [
     [
-     71.24,
-     465.52
+     71.21,
+     465.3
     ],
     [
-     140.65,
-     465.52
+     140.72,
+     465.3
     ],
     [
-     140.65,
-     475.13
+     140.72,
+     475.27
     ],
     [
-     71.24,
-     475.13
+     71.21,
+     475.27
     ]
    ],
    "bbox": [
-    71.24,
-    465.52,
-    140.65,
-    475.13
+    71.21,
+    465.3,
+    140.72,
+    475.27
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/12"
+    "2": "/page/0/SectionHeader/11"
    },
    "images": {}
   },
   {
-   "id": "/page/0/Text/13",
+   "id": "/page/0/Text/12",
    "block_type": "Text",
    "html": "<p block-type=\"Text\">The eastern distributary carried most of the suspended load during flood tides, whereas the western one exported sediment during ebb tides. Over the season the net transport was landward, consistent with the observed infilling of the main channel near its mouth.</p>",
    "page": 0,
@@ -452,21 +420,55 @@
     ],
     [
      533.7,
-     539.96
+     540.25
     ],
     [
      71.1,
-     539.96
+     540.25
     ]
    ],
    "bbox": [
     71.1,
     488.88,
     533.7,
-    539.96
+    540.25
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/12"
+    "2": "/page/0/SectionHeader/11"
+   },
+   "images": {}
+  },
+  {
+   "id": "/page/0/PageFooter/13",
+   "block_type": "PageFooter",
+   "html": "",
+   "page": 0,
+   "polygon": [
+    [
+     291.24,
+     756.32
+    ],
+    [
+     319.79,
+     756.32
+    ],
+    [
+     319.79,
+     763.81
+    ],
+    [
+     291.24,
+     763.81
+    ]
+   ],
+   "bbox": [
+    291.24,
+    756.32,
+    319.79,
+    763.81
+   ],
+   "section_hierarchy": {
+    "2": "/page/0/SectionHeader/11"
    },
    "images": {}
   },
@@ -478,29 +480,29 @@
    "polygon": [
     [
      52.96,
-     29.77
+     29.63
     ],
     [
      217.76,
-     29.77
+     29.63
     ],
     [
      217.76,
-     37.69
+     37.55
     ],
     [
      52.96,
-     37.69
+     37.55
     ]
    ],
    "bbox": [
     52.96,
-    29.77,
+    29.63,
     217.76,
-    37.69
+    37.55
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/12"
+    "2": "/page/0/SectionHeader/11"
    },
    "images": {}
   },
@@ -534,7 +536,7 @@
     37.8
    ],
    "section_hierarchy": {
-    "2": "/page/0/SectionHeader/12"
+    "2": "/page/0/SectionHeader/11"
    },
    "images": {}
   },
@@ -546,26 +548,26 @@
    "polygon": [
     [
      72.43,
-     70.34
+     70.45
     ],
     [
      173.52,
-     70.34
+     70.45
     ],
     [
      173.52,
-     82.58
+     82.55
     ],
     [
      72.43,
-     82.58
+     82.55
     ]
    ],
    "bbox": [
     72.43,
-    70.34,
+    70.45,
     173.52,
-    82.58
+    82.55
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/2"
@@ -580,26 +582,26 @@
    "polygon": [
     [
      71.21,
-     94.32
+     94.28
     ],
     [
-     293.72,
-     94.32
+     293.76,
+     94.28
     ],
     [
-     293.72,
-     184.07
+     293.76,
+     184.18
     ],
     [
      71.21,
-     184.07
+     184.18
     ]
    ],
    "bbox": [
     71.21,
-    94.32,
-    293.72,
-    184.07
+    94.28,
+    293.76,
+    184.18
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/2"
@@ -622,18 +624,18 @@
     ],
     [
      289.22,
-     300.06
+     300.1
     ],
     [
      71.17,
-     300.06
+     300.1
     ]
    ],
    "bbox": [
     71.17,
     195.62,
     289.22,
-    300.06
+    300.1
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/2"
@@ -651,23 +653,23 @@
      309.46
     ],
     [
-     195.01,
+     194.98,
      309.46
     ],
     [
-     195.01,
-     320.36
+     194.98,
+     320.29
     ],
     [
      71.06,
-     320.36
+     320.29
     ]
    ],
    "bbox": [
     71.06,
     309.46,
-    195.01,
-    320.36
+    194.98,
+    320.29
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/5"
@@ -682,26 +684,26 @@
    "polygon": [
     [
      71.21,
-     329.98
+     330.01
     ],
     [
      289.19,
-     329.98
+     330.01
     ],
     [
      289.19,
-     432.4
+     432.47
     ],
     [
      71.21,
-     432.4
+     432.47
     ]
    ],
    "bbox": [
     71.21,
-    329.98,
+    330.01,
     289.19,
-    432.4
+    432.47
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/5"
@@ -715,27 +717,27 @@
    "page": 1,
    "polygon": [
     [
-     71.21,
-     444.64
+     71.17,
+     444.71
     ],
     [
-     284.54,
-     444.64
+     284.58,
+     444.71
     ],
     [
-     284.54,
-     533.77
+     284.58,
+     533.81
     ],
     [
-     71.21,
-     533.77
+     71.17,
+     533.81
     ]
    ],
    "bbox": [
-    71.21,
-    444.64,
-    284.54,
-    533.77
+    71.17,
+    444.71,
+    284.58,
+    533.81
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/5"
@@ -749,27 +751,27 @@
    "page": 1,
    "polygon": [
     [
-     71.35,
-     544.79
+     71.32,
+     544.75
     ],
     [
-     152.93,
-     544.79
+     152.96,
+     544.75
     ],
     [
-     152.93,
-     553.79
+     152.96,
+     553.9
     ],
     [
-     71.35,
-     553.79
+     71.32,
+     553.9
     ]
    ],
    "bbox": [
-    71.35,
-    544.79,
-    152.93,
-    553.79
+    71.32,
+    544.75,
+    152.96,
+    553.9
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/8"
@@ -784,26 +786,26 @@
    "polygon": [
     [
      71.17,
-     565.6
+     565.63
     ],
     [
-     284.58,
-     565.6
+     284.62,
+     565.63
     ],
     [
-     284.58,
-     654.73
+     284.62,
+     654.7
     ],
     [
      71.17,
-     654.73
+     654.7
     ]
    ],
    "bbox": [
     71.17,
-    565.6,
-    284.58,
-    654.73
+    565.63,
+    284.62,
+    654.7
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/8"
@@ -818,26 +820,26 @@
    "polygon": [
     [
      317.16,
-     72.22
+     72.14
     ],
     [
-     539.68,
-     72.22
+     539.71,
+     72.14
     ],
     [
-     539.68,
-     161.57
+     539.71,
+     161.6
     ],
     [
      317.16,
-     161.57
+     161.6
     ]
    ],
    "bbox": [
     317.16,
-    72.22,
-    539.68,
-    161.57
+    72.14,
+    539.71,
+    161.6
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/8"
@@ -885,27 +887,27 @@
    "page": 1,
    "polygon": [
     [
-     291.17,
-     755.75
+     291.2,
+     755.71
     ],
     [
      319.82,
-     755.75
+     755.71
     ],
     [
      319.82,
-     763.6
+     763.42
     ],
     [
-     291.17,
-     763.6
+     291.2,
+     763.42
     ]
    ],
    "bbox": [
-    291.17,
-    755.75,
+    291.2,
+    755.71,
     319.82,
-    763.6
+    763.42
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/8"
@@ -920,26 +922,26 @@
    "polygon": [
     [
      54.47,
-     29.77
+     29.59
     ],
     [
      217.76,
-     29.77
+     29.59
     ],
     [
      217.76,
-     37.76
+     37.66
     ],
     [
      54.47,
-     37.76
+     37.66
     ]
    ],
    "bbox": [
     54.47,
-    29.77,
+    29.59,
     217.76,
-    37.76
+    37.66
    ],
    "section_hierarchy": {
     "2": "/page/1/SectionHeader/8"
@@ -953,25 +955,25 @@
    "page": 2,
    "polygon": [
     [
-     458.28,
-     29.95
+     458.24,
+     29.77
     ],
     [
      558.04,
-     29.95
+     29.77
     ],
     [
      558.04,
      37.62
     ],
     [
-     458.28,
+     458.24,
      37.62
     ]
    ],
    "bbox": [
-    458.28,
-    29.95,
+    458.24,
+    29.77,
     558.04,
     37.62
    ],
@@ -981,274 +983,274 @@
    "images": {}
   },
   {
-   "id": "/page/2/PageFooter/2",
-   "block_type": "PageFooter",
-   "html": "",
-   "page": 2,
-   "polygon": [
-    [
-     291.17,
-     756.25
-    ],
-    [
-     319.82,
-     756.25
-    ],
-    [
-     319.82,
-     764.06
-    ],
-    [
-     291.17,
-     764.06
-    ]
-   ],
-   "bbox": [
-    291.17,
-    756.25,
-    319.82,
-    764.06
-   ],
-   "section_hierarchy": {
-    "2": "/page/1/SectionHeader/8"
-   },
-   "images": {}
-  },
-  {
-   "id": "/page/2/SectionHeader/3",
+   "id": "/page/2/SectionHeader/2",
    "block_type": "SectionHeader",
    "html": "<h2>4 Station summary</h2>",
    "page": 2,
    "polygon": [
     [
-     70.85,
-     80.28
+     70.88,
+     80.42
     ],
     [
-     210.67,
-     80.28
+     210.64,
+     80.42
     ],
     [
-     210.67,
-     92.63
+     210.64,
+     92.52
     ],
     [
-     70.85,
-     92.63
+     70.88,
+     92.52
     ]
    ],
    "bbox": [
-    70.85,
-    80.28,
-    210.67,
-    92.63
+    70.88,
+    80.42,
+    210.64,
+    92.52
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/2/Text/4",
+   "id": "/page/2/Text/3",
    "block_type": "Text",
    "html": "<p block-type=\"Text\">Table 1: Mean values per station over the season.</p>",
    "page": 2,
    "polygon": [
     [
-     71.21,
-     104.33
+     71.24,
+     104.47
     ],
     [
-     324.79,
-     104.33
+     324.76,
+     104.47
     ],
     [
-     324.79,
-     114.3
+     324.76,
+     114.16
     ],
     [
-     71.21,
-     114.3
+     71.24,
+     114.16
     ]
    ],
    "bbox": [
-    71.21,
-    104.33,
-    324.79,
-    114.3
+    71.24,
+    104.47,
+    324.76,
+    114.16
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/2/Table/5",
+   "id": "/page/2/Table/4",
    "block_type": "Table",
    "html": "<table><tbody><tr><th>Station</th><th>Depth (m)</th><th>Turbidity (NTU)</th><th>Fine sand (%)</th></tr><tr><td>A1</td><td>2.4</td><td>31.5</td><td>62</td></tr><tr><td>A2</td><td>1.9</td><td>44.0</td><td>71</td></tr><tr><td>B1</td><td>3.1</td><td>18.2</td><td>48</td></tr><tr><td>B2</td><td>2.7</td><td>26.9</td><td>55</td></tr><tr><td>C1</td><td>1.2</td><td>57.3</td><td>80</td></tr></tbody></table>",
    "page": 2,
    "polygon": [
     [
-     76.21,
-     127.26
+     76.14,
+     127.12
     ],
     [
      446.72,
-     127.26
+     127.12
     ],
     [
      446.72,
-     225.54
+     225.72
     ],
     [
-     76.21,
-     225.54
+     76.14,
+     225.72
     ]
    ],
    "bbox": [
-    76.21,
-    127.26,
+    76.14,
+    127.12,
     446.72,
-    225.54
+    225.72
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/2/Text/6",
-   "block_type": "Text",
-   "html": "<p block-type=\"Text\">Table 2: Survey windows (local time).</p>",
+   "id": "/page/2/Caption/5",
+   "block_type": "Caption",
+   "html": "<p block-type=\"Caption\">Table 2: Survey windows (local time).</p>",
    "page": 2,
    "polygon": [
     [
-     71.21,
-     252.61
+     71.24,
+     252.79
     ],
     [
-     262.91,
-     252.61
+     262.87,
+     252.79
     ],
     [
-     262.91,
-     262.58
+     262.87,
+     262.44
     ],
     [
-     71.21,
-     262.58
+     71.24,
+     262.44
     ]
    ],
    "bbox": [
-    71.21,
-    252.61,
-    262.91,
-    262.58
+    71.24,
+    252.79,
+    262.87,
+    262.44
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/2/Table/7",
+   "id": "/page/2/Table/6",
    "block_type": "Table",
    "html": "<table><tbody><tr><th>Survey</th><th>Start</th><th>End</th></tr><tr><td>Spring tide 1</td><td>08:10</td><td>11:45</td></tr><tr><td>Spring tide 2</td><td>09:05</td><td>12:20</td></tr><tr><td>Spring tide 3</td><td>07:40</td><td>10:55</td></tr></tbody></table>",
    "page": 2,
    "polygon": [
     [
-     76,
-     275.62
+     76.03,
+     275.76
     ],
     [
-     313.56,
-     275.62
+     313.52,
+     275.76
     ],
     [
-     313.56,
-     338.65
+     313.52,
+     338.47
     ],
     [
-     76,
-     338.65
+     76.03,
+     338.47
     ]
    ],
    "bbox": [
-    76,
-    275.62,
-    313.56,
-    338.65
+    76.03,
+    275.76,
+    313.52,
+    338.47
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/2/Text/8",
+   "id": "/page/2/Text/7",
    "block_type": "Text",
    "html": "<p block-type=\"Text\">Table 3: Grain size fractions at two depths.</p>",
    "page": 2,
    "polygon": [
     [
-     71.24,
-     364.61
+     71.28,
+     364.72
     ],
     [
-     290.74,
-     364.61
+     290.7,
+     364.72
     ],
     [
-     290.74,
-     374.4
+     290.7,
+     374.29
     ],
     [
-     71.24,
-     374.4
+     71.28,
+     374.29
     ]
    ],
    "bbox": [
-    71.24,
-    364.61,
-    290.74,
-    374.4
+    71.28,
+    364.72,
+    290.7,
+    374.29
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   },
   {
-   "id": "/page/2/Table/9",
+   "id": "/page/2/Table/8",
    "block_type": "Table",
    "html": "<table><tbody><tr><th>Station</th><th></th><th>Surface</th><th></th><th>Bottom</th></tr><tr><td></td><td>Sand</td><td>Silt</td><td>Sand</td><td>Silt</td></tr><tr><td>A1</td><td>62</td><td>38</td><td>70</td><td>30</td></tr><tr><td>B2</td><td>55</td><td>45</td><td>59</td><td>41</td></tr></tbody></table>",
    "page": 2,
    "polygon": [
     [
-     76.25,
-     391.46
+     76.14,
+     391.25
     ],
     [
-     454.32,
-     391.46
+     454.36,
+     391.25
     ],
     [
-     454.32,
-     453.31
+     454.36,
+     453.53
     ],
     [
-     76.25,
-     453.31
+     76.14,
+     453.53
     ]
    ],
    "bbox": [
-    76.25,
-    391.46,
-    454.32,
-    453.31
+    76.14,
+    391.25,
+    454.36,
+    453.53
    ],
    "section_hierarchy": {
-    "2": "/page/2/SectionHeader/3"
+    "2": "/page/2/SectionHeader/2"
+   },
+   "images": {}
+  },
+  {
+   "id": "/page/2/PageFooter/9",
+   "block_type": "PageFooter",
+   "html": "",
+   "page": 2,
+   "polygon": [
+    [
+     291.24,
+     756.32
+    ],
+    [
+     319.79,
+     756.32
+    ],
+    [
+     319.79,
+     763.81
+    ],
+    [
+     291.24,
+     763.81
+    ]
+   ],
+   "bbox": [
+    291.24,
+    756.32,
+    319.79,
+    763.81
+   ],
+   "section_hierarchy": {
+    "2": "/page/2/SectionHeader/2"
    },
    "images": {}
   }
@@ -1334,7 +1336,7 @@
   }
  },
  "metadata": {
-  "engine": "indra-ocr@0.3.1+models-v3.1",
+  "engine": "indra-ocr@1.1.2+models-v1.1.0",
   "table_of_contents": [
    {
     "title": "Sediment Transport in a Small Tidal Delta",
@@ -1342,19 +1344,19 @@
     "page_id": 0,
     "polygon": [
      [
-      71.82,
-      76.72
+      71.78,
+      76.61
      ],
      [
-      500.54,
-      76.72
+      499,
+      76.61
      ],
      [
-      500.54,
+      499,
       93.02
      ],
      [
-      71.82,
+      71.78,
       93.02
      ]
     ]
@@ -1366,19 +1368,19 @@
     "polygon": [
      [
       72.72,
-      131.8
+      131.72
      ],
      [
       176.33,
-      131.8
+      131.72
      ],
      [
       176.33,
-      142.02
+      141.8
      ],
      [
       72.72,
-      142.02
+      141.8
      ]
     ]
    },
@@ -1388,20 +1390,20 @@
     "page_id": 0,
     "polygon": [
      [
-      71.24,
-      330.44
+      71.28,
+      330.55
      ],
      [
-      148.43,
-      330.44
+      148.39,
+      330.55
      ],
      [
-      148.43,
-      340.24
+      148.39,
+      340.09
      ],
      [
-      71.24,
-      340.24
+      71.28,
+      340.09
      ]
     ]
    },
@@ -1411,20 +1413,20 @@
     "page_id": 0,
     "polygon": [
      [
-      71.24,
-      465.52
+      71.21,
+      465.3
      ],
      [
-      140.65,
-      465.52
+      140.72,
+      465.3
      ],
      [
-      140.65,
-      475.13
+      140.72,
+      475.27
      ],
      [
-      71.24,
-      475.13
+      71.21,
+      475.27
      ]
     ]
    },
@@ -1435,19 +1437,19 @@
     "polygon": [
      [
       72.43,
-      70.34
+      70.45
      ],
      [
       173.52,
-      70.34
+      70.45
      ],
      [
       173.52,
-      82.58
+      82.55
      ],
      [
       72.43,
-      82.58
+      82.55
      ]
     ]
    },
@@ -1461,16 +1463,16 @@
       309.46
      ],
      [
-      195.01,
+      194.98,
       309.46
      ],
      [
-      195.01,
-      320.36
+      194.98,
+      320.29
      ],
      [
       71.06,
-      320.36
+      320.29
      ]
     ]
    },
@@ -1480,20 +1482,20 @@
     "page_id": 1,
     "polygon": [
      [
-      71.35,
-      544.79
+      71.32,
+      544.75
      ],
      [
-      152.93,
-      544.79
+      152.96,
+      544.75
      ],
      [
-      152.93,
-      553.79
+      152.96,
+      553.9
      ],
      [
-      71.35,
-      553.79
+      71.32,
+      553.9
      ]
     ]
    },
@@ -1503,20 +1505,20 @@
     "page_id": 2,
     "polygon": [
      [
-      70.85,
-      80.28
+      70.88,
+      80.42
      ],
      [
-      210.67,
-      80.28
+      210.64,
+      80.42
      ],
      [
-      210.67,
-      92.63
+      210.64,
+      92.52
      ],
      [
-      70.85,
-      92.63
+      70.88,
+      92.52
      ]
     ]
    }
@@ -1549,11 +1551,12 @@
     ],
     "rotation": 0,
     "skew": 0,
-    "note": "order=pdf",
+    "note": "order=model",
     "timings": {
      "text_ms": 0,
      "render_ms": 0,
      "det_ms": 0,
+     "check_ms": 0,
      "order_ms": 0,
      "total_ms": 0
     }
@@ -1601,10 +1604,6 @@
     "text_extraction_method": "text",
     "block_counts": [
      [
-      "Text",
-      3
-     ],
-     [
       "Table",
       3
      ],
@@ -1613,21 +1612,30 @@
       2
      ],
      [
-      "PageFooter",
-      1
+      "Text",
+      2
      ],
      [
       "SectionHeader",
+      1
+     ],
+     [
+      "Caption",
+      1
+     ],
+     [
+      "PageFooter",
       1
      ]
     ],
     "rotation": 0,
     "skew": 0,
-    "note": "order=pdf",
+    "note": "order=model",
     "timings": {
      "text_ms": 0,
      "render_ms": 0,
      "det_ms": 0,
+     "check_ms": 0,
      "order_ms": 0,
      "total_ms": 0
     }

@@ -8,9 +8,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { DEFAULT_OPTIONS, type EngineOptions, type PageResult } from '@ocr-lab/engine-api';
+import {
+  DEFAULT_OPTIONS,
+  SCRIPT_GROUPS,
+  type EngineOptions,
+  type PageResult,
+} from '@ocr-lab/engine-api';
 import { fixtureBytes, fixtures, modelBytes, REPO } from '@ocr-lab/golden';
-import type { OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
+import type { MathMeta, OcrMeta, OcrSession } from '@ocr-lab/indra-ts';
 import { configureOrt, ort, Session } from '@ocr-lab/ort';
 import { Pdfium } from '@ocr-lab/pdfium';
 import { IndraEngine } from '../../../apps/web/src/runtime/indra-engine';
@@ -29,25 +34,33 @@ const session = async (name: string): Promise<OcrSession> => {
   const s = await Session.create(name, modelBytes(name));
   return {
     outputNames: s.outputNames,
-    run: (feeds) =>
+    run: (feeds, fetches) =>
       s.run(
         Object.fromEntries(
           Object.entries(feeds).map(([k, t]) => [k, new ort.Tensor(t.type, t.data, t.dims)]),
         ),
+        fetches,
       ),
   };
 };
 const meta = JSON.parse(new TextDecoder().decode(modelBytes('meta.json'))) as OcrMeta;
+const file = async (name: string) => modelBytes(name);
+const mathMeta = async () =>
+  JSON.parse(new TextDecoder().decode(modelBytes('math_meta.json'))) as MathMeta;
 
 const out = join(REPO, 'packages/formats/test/data');
 mkdirSync(out, { recursive: true });
 for (const [fixture, config] of RESULT_CASES) {
+  // Golden configs: <mode>[-furniture|-scripts|-math]; -scripts loads every
+  // script pack (Python's default download), -math the scripts and math.
   const options: EngineOptions = {
     ...DEFAULT_OPTIONS,
     mode: config.startsWith('ocr') ? 'ocr' : 'auto',
     furniture: config.endsWith('-furniture'),
+    scripts: /-(scripts|math)$/.test(config) ? [...SCRIPT_GROUPS] : [],
+    math: config.endsWith('-math'),
   };
-  const engine = await IndraEngine.create({ pdfium, session, meta }, options);
+  const engine = await IndraEngine.create({ pdfium, session, meta, file, mathMeta }, options);
   const fx = fixtures().find((f) => f.name === fixture)!;
   const n = engine.open(pdfium, fixtureBytes(fixture), fx.password ?? null);
   const pages: PageResult[] = [];

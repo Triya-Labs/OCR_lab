@@ -297,6 +297,48 @@ describe('HTML', () => {
   });
 });
 
+describe('Picture blocks and right-to-left text', () => {
+  // A figure region between two paragraphs, as indra-ocr 1.1 slots it into the markdown.
+  const pic = (index: number) =>
+    page(index, [
+      { text: 'Before the figure', markdown: 'Before the figure' },
+      { label: 'Picture', text: '', markdown: '![](picture-0)', lineIdx: [] },
+      { text: 'After', markdown: 'After' },
+      { label: 'Picture', text: '', markdown: '', lineIdx: [] },
+    ]);
+
+  it('are marker Picture blocks named as in the markdown', () => {
+    const doc = synthetic([pic(0)]);
+    expect(datalabMarkdown(doc)).toBe('Before the figure\n\n![](picture-0)\n\nAfter');
+    const blocks = documentJson(doc, { lines: true }).children[0]!.children!;
+    expect(blocks.map((b) => b.block_type)).toEqual(['Text', 'Picture', 'Text', 'Picture']);
+    expect(blocks[1]!.id).toBe('/page/0/Picture/1');
+    expect(blocks[1]!.html).toBe('<p block-type="Picture"><img src="picture-0" alt="" /></p>');
+    // A picture without its markdown part is named by its place among the page's pictures.
+    expect(blocks[3]!.html).toContain('src="picture-1"');
+    expect(blocks[1]!.children).toEqual([]); // no lines
+    expect(Object.keys(blocks[1]!)).toEqual(SHAPE.blocks.Figure!.keys);
+    const chunks = documentChunks(doc).blocks;
+    expect(chunks.map((c) => c.block_type)).toContain('Picture');
+    expect(documentHtml(doc)).toContain('<img src="picture-0" alt="" />');
+  });
+
+  it('gives blocks with Arabic or Hebrew dir="auto" in the HTML document only', () => {
+    const doc = synthetic([
+      page(0, [
+        { text: 'مرحبا بالعالم', markdown: 'مرحبا بالعالم' },
+        { text: 'Latin', markdown: 'Latin' },
+      ]),
+    ]);
+    const html = documentHtml(doc);
+    expect(html).toContain('<p dir="auto" block-type="Text">مرحبا بالعالم</p>');
+    expect(html).toContain('<p block-type="Text">Latin</p>');
+    expect(documentJson(doc).children[0]!.children![0]!.html).toBe(
+      '<p block-type="Text">مرحبا بالعالم</p>',
+    );
+  });
+});
+
 describe('snapshots', () => {
   const doc = recorded('multipage-mixed');
   const dir = join(REPO, 'packages/formats/test/__snapshots__');

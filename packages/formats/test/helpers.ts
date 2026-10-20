@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { EngineOptions, PageResult } from '@ocr-lab/engine-api';
+import { DEFAULT_OPTIONS, type EngineOptions, type PageResult } from '@ocr-lab/engine-api';
 import { REPO } from '@ocr-lab/golden';
 import type { ExportDoc } from '../src';
 
-export const ENGINE = 'indra-ocr@0.3.1+models-v3.1';
+export const ENGINE = 'indra-ocr@1.1.2+models-v1.1.0';
 
 /** A recorded run (make-results.ts) as an ExportDoc. */
 export function recorded(fixture: string, config = 'auto'): ExportDoc {
@@ -49,6 +49,7 @@ export function page(
     note: '',
     rotation: 0,
     skew: 0,
+    vertical: false,
     lines,
     blocks: out,
     markdown: out
@@ -63,15 +64,6 @@ export function page(
 export const synthetic = (pages: PageResult[]): ExportDoc => ({
   file: 'synthetic.pdf',
   engine: ENGINE,
-  options: {
-    mode: 'auto',
-    dpi: 200,
-    pdfOrder: true,
-    imageOcr: true,
-    furniture: false,
-    cjk: false,
-    math: false,
-    maxPagePixels: 100e6,
-  },
+  options: { ...DEFAULT_OPTIONS },
   pages,
 });
