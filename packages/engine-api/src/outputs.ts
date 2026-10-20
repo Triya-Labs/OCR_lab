@@ -35,6 +35,7 @@ export function pageJson(file: string, p: PageResult): Record<string, unknown> {
     source: p.source,
     rotation: p.rotation,
     skew: p.skew,
+    vertical: p.vertical ?? false,
     note: p.note,
     lines: p.lines.map((l) => ({ box: l.box, text: l.text, conf: l.conf })),
     markdown: p.markdown,
