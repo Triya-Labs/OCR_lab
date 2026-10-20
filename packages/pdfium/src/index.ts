@@ -279,6 +279,19 @@ export class PdfPage {
   }
 
   /**
+   * Set the clockwise /Rotate (0, 90, 180 or 270 degrees), like pypdfium2
+   * `set_rotation`: FPDFPage_SetRotation, in memory only (the bytes the
+   * document was opened from are not changed). Sizes, text pages loaded after
+   * it, page-to-device maps and renders follow the new rotation.
+   */
+  setRotation(degrees: number): void {
+    this.check();
+    if (![0, 90, 180, 270].includes(degrees))
+      throw new PdfiumError('page', `rotation must be 0, 90, 180 or 270, not ${degrees}`);
+    this.m.FPDFPage_SetRotation(this.handle, degrees / 90);
+  }
+
+  /**
    * Grayscale render at `scale` pixels per point, like pypdfium2
    * `page.render(scale=scale, grayscale=True)` as indra-ocr calls it: bitmap of
    * ceil(w*scale) x ceil(h*scale), white fill, FPDF_ANNOT | FPDF_GRAYSCALE, and no

@@ -1,5 +1,5 @@
-// End to end, every golden config (auto, ocr, text, furniture, CJK, math, a locked
-// PDF): each fixture converted by the TypeScript Converter on packages/pdfium
+// End to end, every golden config (core: auto, ocr, text, furniture, a locked PDF;
+// scripts: auto, ocr; math: auto, ocr): each fixture converted by the TypeScript Converter on packages/pdfium
 // and onnxruntime-web (WASM), scored against the golden pages with score.ts (the
 // port of tools/reference/compare.py). Beyond the gates, line boxes, texts,
 // blocks, markdown, notes and sources must be identical; OCR confidences may
@@ -62,7 +62,16 @@ describe.each(Object.keys(CONFIGS))('%s: end to end', (config) => {
         cp.lines.forEach((l, k) =>
           expect(Math.abs(l.conf! - gp.lines[k]!.conf!), where).toBeLessThanOrEqual(1e-4 + 1e-12),
         );
-        for (const f of ['blocks', 'markdown', 'skew', 'source', 'note', 'timing_keys'])
+        for (const f of [
+          'blocks',
+          'markdown',
+          'skew',
+          'rotation',
+          'vertical',
+          'source',
+          'note',
+          'timing_keys',
+        ])
           expect(cp[f], `${where} ${f}`).toEqual(gpx[f]);
       }
     }
