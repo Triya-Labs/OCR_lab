@@ -6,6 +6,8 @@ import { PACKS, packFileUrl } from '@ocr-lab/packs';
 export const RUNTIME_ORT = 'runtime-ort@1.30.0';
 export const RUNTIME_PDFIUM = 'runtime-pdfium@2.15.1';
 export const RUNTIME_TESSERACT = 'runtime-tesseract@7.0.0';
+/** Tesseract's English data; every language pack shares its directory (tesseract.js langPath). */
+export const TESSDATA_ENG = 'tess-eng@4.0.0';
 
 export function runtimeUrl(packId: string): string {
   const pack = PACKS.find((p) => p.id === packId);
@@ -22,8 +24,7 @@ export function runtimeFileUrl(packId: string, name: string): string {
 }
 
 export function modelUrl(name: string): string {
-  for (const p of PACKS)
-    for (const f of p.files) if (f.name === name && p.origin === 'r2') return packFileUrl(p, f);
+  for (const p of PACKS) for (const f of p.files) if (f.name === name) return packFileUrl(p, f);
   throw new Error(`unknown model ${name}`);
 }
 

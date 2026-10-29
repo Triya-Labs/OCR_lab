@@ -33,8 +33,6 @@ export interface ModelCheck {
 
 export interface EngineInfo {
   pdfiumMs: number;
-  ortMs: number;
-  ortThreads: number;
   crossOriginIsolated: boolean;
 }
 

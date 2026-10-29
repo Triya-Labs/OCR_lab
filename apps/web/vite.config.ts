@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { runtimePacks } from './runtime-packs';
+import { devPacks } from './dev-packs';
 
 // Cross-origin isolation in dev/preview too, so WASM threads behave as in production.
 const isolation = {
@@ -25,31 +25,30 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
-    runtimePacks(),
+    devPacks(),
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'prompt',
       injectRegister: false,
-      // Shell only: models and WASM runtimes are packs, cached on demand (architecture §6).
-      // Runtime packs (/runtime/*, some of them .js) are installed and verified on demand, never precached.
+      // Shell only: models and WASM runtimes are packs from R2, installed and verified on
+      // demand, never precached (architecture §6).
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
-        globIgnores: ['runtime/**'],
       },
       includeAssets: ['icons/favicon-32.png', 'icons/apple-touch-icon.png'],
       manifest: {
         id: '/',
-        name: 'OCR Lab: on-device PDF OCR',
+        name: 'OCR Lab: PDF to Word, Excel and Markdown',
         short_name: 'OCR Lab',
         description:
-          'Offline PDF OCR and parsing in the browser with Indra OCR. Files never leave your device.',
+          'Convert PDFs and scans to Word, Excel, Markdown, HTML, JSON or a searchable PDF. Runs in your browser, works offline; files never leave your device.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#f6f7fb',
-        theme_color: '#252d5c',
+        background_color: '#f4f6fb',
+        theme_color: '#2f5bea',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

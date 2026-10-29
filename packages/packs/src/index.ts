@@ -1,12 +1,12 @@
 import { PACKS, type Pack, type PackFile } from './manifest';
-import { PACKS_PATH, RUNTIME_PATH } from './paths';
+import { PACKS_PATH } from './paths';
 
 export * from './manifest';
 export * from './paths';
 
 /** The same-origin URL path a pack file is served at. */
 export function packFileUrl(pack: Pack, file: PackFile): string {
-  return `${pack.origin === 'r2' ? PACKS_PATH : RUNTIME_PATH}${pack.prefix}/${file.name}`;
+  return `${PACKS_PATH}${pack.prefix}/${file.name}`;
 }
 
 export interface ResolvedFile {
@@ -16,26 +16,24 @@ export interface ResolvedFile {
   key: string;
   /** Same-origin URL path, e.g. `/packs/indra/v1.1/rec.onnx`. */
   path: string;
-  /** Immutable upstream URL to pull the file from when R2 lacks it. */
+  /** Immutable upstream URL `pnpm r2:seed` copies the file from. */
   upstreamUrl: string;
 }
 
-/** Files of the R2 packs (the ones the edge Worker serves). */
+/** Every pack file (the edge Worker serves them all from R2). */
 export function packFiles(packs: readonly Pack[] = PACKS): ResolvedFile[] {
-  return packs
-    .filter((p) => p.origin === 'r2')
-    .flatMap((pack) =>
-      pack.files.map((file) => {
-        const key = `${pack.prefix}/${file.name}`;
-        return {
-          pack,
-          file,
-          key,
-          path: PACKS_PATH + key,
-          upstreamUrl: `${pack.upstream}/${file.name}`,
-        };
-      }),
-    );
+  return packs.flatMap((pack) =>
+    pack.files.map((file) => {
+      const key = `${pack.prefix}/${file.name}`;
+      return {
+        pack,
+        file,
+        key,
+        path: PACKS_PATH + key,
+        upstreamUrl: `${pack.upstream}/${file.path ?? file.name}`,
+      };
+    }),
+  );
 }
 
 const byKey = new Map(packFiles().map((f) => [f.key, f]));

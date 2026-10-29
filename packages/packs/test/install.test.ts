@@ -184,6 +184,28 @@ describe('migratePacks', () => {
     expect((await packStatus(pack, cache)).complete).toBe(true);
   });
 
+  it('moves runtimes cached under /runtime/ (S11 static assets) to their R2 path', async () => {
+    const wasm = new TextEncoder().encode('\0asm-runtime');
+    const rt: Pack = {
+      ...pack,
+      id: 'runtime-rt@1',
+      prefix: 'rt@1',
+      files: [{ name: 'rt.wasm', bytes: wasm.length, sha256: sha(wasm) }],
+    };
+    const cache = new MapCache();
+    // As the S11 installer stored it, at its static-asset path.
+    await cache.put(
+      '/runtime/rt@1/rt.wasm',
+      new Response(wasm, { headers: { 'X-Pack-Sha256': sha(wasm) } }),
+    );
+    const r = await migratePacks([rt], cache);
+    expect(r).toEqual({ adopted: ['/packs/rt@1/rt.wasm'], removed: ['/runtime/rt@1/rt.wasm'] });
+    expect((await packStatus(rt, cache)).complete).toBe(true);
+    expect((await cache.match('/packs/rt@1/rt.wasm'))!.headers.get('Content-Type')).toBe(
+      'application/wasm',
+    );
+  });
+
   it('is a no-op on a cache without keys()', async () => {
     const cache = await installedOld();
     const bare: CacheLike = {
