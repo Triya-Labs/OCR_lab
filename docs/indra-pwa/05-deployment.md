@@ -23,7 +23,10 @@ only runs tests and needs no Cloudflare secrets.
    - Build command: `pnpm run build`
    - Deploy command: `npx wrangler deploy`
    - Non-production branch deploy command: `npx wrangler versions upload`
-     (gives every branch a preview URL)
+     (gives every branch a preview URL). The dashboard may propose
+     `npx wrangler preview` (Worker Previews, open beta) instead; that works
+     too, with the bindings in `wrangler.jsonc`'s `previews` block (previews
+     read the production bucket: the Worker never writes to R2).
    - Root directory: `/` (the default)
    - Workers Builds installs dependencies itself (pnpm, from `pnpm-lock.yaml`;
      Node from `.node-version`).
@@ -117,6 +120,7 @@ adds it as a desktop app that can open PDFs from the file manager.
 |---|---|
 | Build log: worker name mismatch | The project name in the dashboard ≠ `ocr-lab`. Rename one of them |
 | Deploy fails: R2 bucket `indra-lab-packs` not found | Create the bucket (step 1) |
+| Branch build: "configuration is missing a `previews` block" | The branch deploy command is `wrangler preview`: keep the `previews` block in `wrangler.jsonc` |
 | `/packs/...` returns 404 "is not in R2 yet" | The bucket was not seeded for this manifest: run `pnpm r2:seed` |
 | `pnpm r2:seed` fails with a sha256 mismatch | The upstream file changed (the pin protects you): do not upload; check the manifest |
 | `crossOriginIsolated` is false | A proxy or extension stripped COOP/COEP. Check the headers with curl |
