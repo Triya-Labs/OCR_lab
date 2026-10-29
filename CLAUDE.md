@@ -98,7 +98,9 @@ upgrade, 07 the product (flow, engines, downloads, settings, reporting).
   `node tools/r2-seed.mjs --local --persist-to .wrangler/state`)
 - `pnpm models` (every pack file into `.cache/models`, sha256-checked),
   `pnpm r2:seed` (upload them to the real R2 bucket; `--dry-run`, `--site URL`,
-  `--only ids`), `pnpm typecheck`, `pnpm test` (Vitest), `pnpm e2e` (build +
+  `--only ids`; the "Seed R2" workflow runs it with the repository secrets
+  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, on demand and when
+  `packs.json` changes), `pnpm typecheck`, `pnpm test` (Vitest), `pnpm e2e` (build +
   Playwright against wrangler dev)
 - `pnpm parity` (every golden config, math included, on every fixture, written to
   `.work/parity` and scored against the golden pages; `--only a,b`,

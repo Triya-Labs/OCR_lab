@@ -30,7 +30,22 @@ only runs tests and needs no Cloudflare secrets.
 3. In the Worker's *Settings*, turn on **Preview URLs** if you want a URL per
    branch, e.g. for `claude/indra-ocr-pwa-prototype-kv8hg0` before it is merged.
 
-4. **Seed R2, once per pack version** (from any machine with the repo):
+4. **Seed R2, once per pack version.** Recommended: let GitHub Actions do it
+   (`.github/workflows/r2-seed.yml`, "Seed R2").
+   1. Cloudflare dashboard → *My Profile* → *API Tokens* → *Create Token* →
+      *Create Custom Token*: permission **Account → Workers R2 Storage → Edit**,
+      account resources: your account. Copy the token.
+   2. Cloudflare dashboard → *Workers & Pages* (right column) → copy the
+      **Account ID**.
+   3. GitHub → the repo → *Settings* → *Secrets and variables* → *Actions* →
+      *New repository secret*: `CLOUDFLARE_API_TOKEN` (the token) and
+      `CLOUDFLARE_ACCOUNT_ID` (the ID).
+   4. GitHub → *Actions* → *Seed R2* → *Run workflow* (or re-run its last run).
+      It also runs by itself whenever `packs.json` changes on a pushed branch,
+      so new pack versions are in R2 before users need them; without the
+      secrets those runs only warn.
+
+   Or from any machine with the repo:
 
    ```bash
    pnpm install

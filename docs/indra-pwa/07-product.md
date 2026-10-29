@@ -52,7 +52,8 @@ Every pack, runtimes included, is served from R2 at `/packs/<prefix>/<file>`
 (ONNX Runtime at `ort@1.30.0/`, PDFium at `pdfium@2.15.1/`, Tesseract at
 `tesseract@7.0.0/`, its languages at `tessdata/4.0.0_best_int/`, Indra at
 `indra/v1.1/`). The Worker serves R2 only: no pull-through from Hugging Face or
-npm. `pnpm r2:seed` fills the bucket from the pinned upstreams (05-deployment.md);
+npm. `pnpm r2:seed` fills the bucket from the pinned upstreams, locally or in
+the "Seed R2" GitHub Actions workflow (05-deployment.md);
 the e2e tests seed local R2 the same way. Browsers that cached the S11 runtime
 paths (`/runtime/...`) get them moved by `migratePacks` (same sha256, no
 download). `pnpm dev` serves `/packs/*` from `.cache/models` (`pnpm models`).
