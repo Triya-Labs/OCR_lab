@@ -1,9 +1,13 @@
 {
-  "$comment": "Pack manifest: single source of truth for the app, the edge Worker and the Python reference tools. origin r2: served at /packs/<prefix>/<file> from R2, pulled through from the upstream (a commit, never a branch or tag). origin static: served at /runtime/<prefix>/<file> from the app's static assets, copied from node_modules at build time (packages/packs/test/runtime.test.ts keeps the hashes in sync with the pinned dependencies).",
+  "$comment": "Pack manifest: single source of truth for the app, the edge Worker and the Python reference tools. Every pack is served at /packs/<prefix>/<file> from R2 by the edge Worker, which never fetches anything else: `pnpm r2:seed` uploads the files once from their pinned upstream (`<upstream url>/<file path or name>`: a Hugging Face commit, or an exact npm version on jsDelivr), checking each sha256.",
   "upstreams": {
     "hf-indra": {
       "url": "https://huggingface.co/datalab-to/indra-ocr/resolve/a1283c4b42a273c09480ad50e71461daff50fcc7",
       "license": "Modified OpenRAIL-M (Datalab) - see /packs/indra/v1.1/LICENSE"
+    },
+    "jsdelivr": {
+      "url": "https://cdn.jsdelivr.net/npm",
+      "license": ""
     }
   },
   "packs": [
@@ -11,13 +15,14 @@
       "id": "runtime-ort@1.30.0",
       "title": "ONNX Runtime Web 1.30.0 (WebAssembly, SIMD)",
       "prefix": "ort@1.30.0",
-      "origin": "static",
-      "upstream": null,
+      "origin": "r2",
+      "upstream": "jsdelivr",
       "license": "MIT (ONNX Runtime)",
       "optional": false,
       "files": [
         {
           "name": "ort-wasm-simd-threaded.wasm",
+          "path": "onnxruntime-web@1.30.0/dist/ort-wasm-simd-threaded.wasm",
           "bytes": 14239897,
           "sha256": "3398c10d07d229bd91b364548e130e0e51a8e5704b88c7c083ebbeb78842dee2"
         }
@@ -27,13 +32,14 @@
       "id": "runtime-pdfium@2.15.1",
       "title": "PDFium (WebAssembly) from @embedpdf/pdfium 2.15.1",
       "prefix": "pdfium@2.15.1",
-      "origin": "static",
-      "upstream": null,
+      "origin": "r2",
+      "upstream": "jsdelivr",
       "license": "Apache-2.0 (PDFium), MIT (@embedpdf/pdfium)",
       "optional": false,
       "files": [
         {
           "name": "pdfium.wasm",
+          "path": "@embedpdf/pdfium@2.15.1/dist/pdfium.wasm",
           "bytes": 4646932,
           "sha256": "5e4cd023c3dad4a895b3571ca573d3fc51bac6de48360d95283134385b954eaa"
         }
@@ -41,27 +47,126 @@
     },
     {
       "id": "runtime-tesseract@7.0.0",
-      "title": "Tesseract (tesseract.js 7.0.0, WebAssembly SIMD, LSTM) with the English model, for comparing engines",
+      "title": "Tesseract (tesseract.js 7.0.0, WebAssembly SIMD, LSTM)",
       "prefix": "tesseract@7.0.0",
-      "origin": "static",
-      "upstream": null,
-      "license": "Apache-2.0 (Tesseract, tesseract.js, tesseract.js-core, eng.traineddata), MIT (@tesseract.js-data/eng)",
-      "optional": true,
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (Tesseract, tesseract.js, tesseract.js-core)",
+      "optional": false,
       "files": [
         {
           "name": "worker.min.js",
+          "path": "tesseract.js@7.0.0/dist/worker.min.js",
           "bytes": 111307,
           "sha256": "576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d"
         },
         {
           "name": "tesseract-core-simd-lstm.wasm.js",
+          "path": "tesseract.js-core@7.0.0/tesseract-core-simd-lstm.wasm.js",
           "bytes": 3899472,
           "sha256": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38"
-        },
+        }
+      ]
+    },
+    {
+      "id": "tess-eng@4.0.0",
+      "title": "Tesseract English",
+      "prefix": "tessdata/4.0.0_best_int",
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (tessdata_best, integerized), MIT (@tesseract.js-data)",
+      "optional": false,
+      "files": [
         {
           "name": "eng.traineddata.gz",
+          "path": "@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz",
           "bytes": 2952873,
           "sha256": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+        }
+      ]
+    },
+    {
+      "id": "tess-hin@4.0.0",
+      "title": "Tesseract Hindi",
+      "prefix": "tessdata/4.0.0_best_int",
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (tessdata_best, integerized), MIT (@tesseract.js-data)",
+      "optional": true,
+      "files": [
+        {
+          "name": "hin.traineddata.gz",
+          "path": "@tesseract.js-data/hin@1.0.0/4.0.0_best_int/hin.traineddata.gz",
+          "bytes": 1389692,
+          "sha256": "f3b6a0d320df38d886178cdd727b90dbf9df3db053adb32bd9cf73f0463cda07"
+        }
+      ]
+    },
+    {
+      "id": "tess-spa@4.0.0",
+      "title": "Tesseract Spanish",
+      "prefix": "tessdata/4.0.0_best_int",
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (tessdata_best, integerized), MIT (@tesseract.js-data)",
+      "optional": true,
+      "files": [
+        {
+          "name": "spa.traineddata.gz",
+          "path": "@tesseract.js-data/spa@1.0.0/4.0.0_best_int/spa.traineddata.gz",
+          "bytes": 2100190,
+          "sha256": "40be52f97b5d4eb7460073dc1f94cd546b27150333c0bf854ed7e7132db6bceb"
+        }
+      ]
+    },
+    {
+      "id": "tess-fra@4.0.0",
+      "title": "Tesseract French",
+      "prefix": "tessdata/4.0.0_best_int",
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (tessdata_best, integerized), MIT (@tesseract.js-data)",
+      "optional": true,
+      "files": [
+        {
+          "name": "fra.traineddata.gz",
+          "path": "@tesseract.js-data/fra@1.0.0/4.0.0_best_int/fra.traineddata.gz",
+          "bytes": 707406,
+          "sha256": "d611139672b3752c7097e671e4a1d9209dfd37f2aeb081ef6487fba3351e9255"
+        }
+      ]
+    },
+    {
+      "id": "tess-ara@4.0.0",
+      "title": "Tesseract Arabic",
+      "prefix": "tessdata/4.0.0_best_int",
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (tessdata_best, integerized), MIT (@tesseract.js-data)",
+      "optional": true,
+      "files": [
+        {
+          "name": "ara.traineddata.gz",
+          "path": "@tesseract.js-data/ara@1.0.0/4.0.0_best_int/ara.traineddata.gz",
+          "bytes": 1661906,
+          "sha256": "f4746c44b02342dd5b3d4f0198000f47d7c49f1a229e63e0f436c0592dcd9639"
+        }
+      ]
+    },
+    {
+      "id": "tess-chi_sim@4.0.0",
+      "title": "Tesseract Chinese (simplified)",
+      "prefix": "tessdata/4.0.0_best_int",
+      "origin": "r2",
+      "upstream": "jsdelivr",
+      "license": "Apache-2.0 (tessdata_best, integerized), MIT (@tesseract.js-data)",
+      "optional": true,
+      "files": [
+        {
+          "name": "chi_sim.traineddata.gz",
+          "path": "@tesseract.js-data/chi_sim@1.0.0/4.0.0_best_int/chi_sim.traineddata.gz",
+          "bytes": 1718768,
+          "sha256": "b8a23f10c7de500891eb458a8adc9cc58ab7f242f08b7d149f5e9aea4ad5db7c"
         }
       ]
     },
@@ -69,6 +174,7 @@
       "id": "indra-core@v1.1",
       "title": "Indra OCR 1.1 core models (detection, Latin/Cyrillic/Greek recognition, script routing, reading order, orientation, language model)",
       "prefix": "indra/v1.1",
+      "origin": "r2",
       "upstream": "hf-indra",
       "optional": false,
       "files": [
@@ -112,13 +218,13 @@
           "bytes": 14750,
           "sha256": "50c88a018a7ee322e89f6b09401b237beb0cd331685879405b3db48993950a5f"
         }
-      ],
-      "origin": "r2"
+      ]
     },
     {
       "id": "indra-cjk@v1.1",
       "title": "Indra OCR 1.1 Chinese, Japanese and Korean recognizer (and its language model)",
       "prefix": "indra/v1.1",
+      "origin": "r2",
       "upstream": "hf-indra",
       "optional": true,
       "files": [
@@ -132,13 +238,13 @@
           "bytes": 18955160,
           "sha256": "6d64f13f4f90f4e529bd63340c6df76238d007feaef2abb903d8cd28d92bc2f3"
         }
-      ],
-      "origin": "r2"
+      ]
     },
     {
       "id": "indra-rtl@v1.1",
       "title": "Indra OCR 1.1 right-to-left recognizer (Arabic, Persian, Urdu, Pashto, Kurdish, Hebrew)",
       "prefix": "indra/v1.1",
+      "origin": "r2",
       "upstream": "hf-indra",
       "optional": true,
       "files": [
@@ -147,13 +253,13 @@
           "bytes": 4812710,
           "sha256": "468796bd684486a8388c30c8b4ed2a26e3eeb1f8ff02831c24c2e12c79a2a834"
         }
-      ],
-      "origin": "r2"
+      ]
     },
     {
       "id": "indra-world@v1.1",
       "title": "Indra OCR 1.1 recognizer for Indic, Southeast Asian and other scripts (Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Georgian, Armenian, Ethiopic, ...) and its language model",
       "prefix": "indra/v1.1",
+      "origin": "r2",
       "upstream": "hf-indra",
       "optional": true,
       "files": [
@@ -167,13 +273,13 @@
           "bytes": 11641215,
           "sha256": "34df5e74a2fcbb9cf5e7f360a559375ffa2e04d2d2943a42308c177bcb444d5d"
         }
-      ],
-      "origin": "r2"
+      ]
     },
     {
       "id": "indra-math@v1.1",
       "title": "Indra OCR math models (math line classifier, LaTeX encoder and decoder)",
       "prefix": "indra/v1.1",
+      "origin": "r2",
       "upstream": "hf-indra",
       "optional": true,
       "files": [
@@ -202,8 +308,7 @@
           "bytes": 7797,
           "sha256": "85d9715fb8a77791b55ef89f57fb41e72eb3170ec58a7c3bee3b394268bf2b10"
         }
-      ],
-      "origin": "r2"
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
-// Page worker: runs Indra OCR (packages/indra-ts through IndraEngine) on the
-// pages the pool gives it. PDFium, ONNX Runtime and the models come from the
-// verified packs; each worker holds its own copy of the open document and one
+// Page worker: runs Indra OCR (packages/indra-ts through IndraEngine) or
+// Tesseract on the pages the pool gives it. PDFium, ONNX Runtime, Tesseract and
+// the models come from the verified packs; each worker holds its own copy of the open document and one
 // session per model (architecture §5). Cancellation is a SharedArrayBuffer flag
 // the pool sets (read as the page enters each stage), or a message when the page
 // is not cross-origin isolated.
@@ -9,7 +9,7 @@ import { wasmMemoryBytes } from './wasm-memory'; // first: tracks the WASM memor
 import * as Comlink from 'comlink';
 import type { EngineOptions, PageProgress, PageResult } from '@ocr-lab/engine-api';
 import { NgramLM, type MathMeta, type OcrMeta, type OcrSession } from '@ocr-lab/indra-ts';
-import { configureOrt, ort, ortThreads, Session } from '@ocr-lab/ort';
+import { configureOrt, ort, Session } from '@ocr-lab/ort';
 import { Pdfium } from '@ocr-lab/pdfium';
 import { createWorker, OEM, type Worker as TessWorker } from 'tesseract.js';
 import { IndraEngine } from '../runtime/indra-engine';
@@ -22,6 +22,7 @@ import {
   runtimeFileUrl,
   RUNTIME_TESSERACT,
   runtimeUrl,
+  TESSDATA_ENG,
 } from '../runtime/pack-files';
 
 export interface PageWorkerInit {
@@ -42,6 +43,9 @@ export interface PageWorkerApi {
 }
 
 let pdfium: Pdfium | null = null;
+/** ONNX Runtime, configured on the first Indra run (Tesseract runs never download it). */
+let ortReady: Promise<void> | null = null;
+let ortThreadCount = 1;
 let flag: Int32Array | null = null;
 let cancelled = false;
 let meta: OcrMeta | null = null;
@@ -49,24 +53,32 @@ const sessions = new Map<string, Promise<OcrSession>>();
 /** Parsed language models (lm.npz, lm_<group>.npz), kept across engines like the sessions. */
 const lms = new Map<string, Promise<NgramLM>>();
 let engine: IndraEngine | TesseractEngine | null = null;
-let tess: Promise<TessWorker> | null = null;
+let tess: { langs: string; worker: Promise<TessWorker> } | null = null;
 
 /**
  * One Tesseract worker per page worker (tesseract.js runs it as a nested worker),
- * every file from the Tesseract runtime pack: nothing comes from a CDN.
+ * every file from the Tesseract packs: nothing comes from a CDN. A new set of
+ * languages starts a new worker (tesseract.js loads languages at creation).
  */
-function tesseract(): Promise<TessWorker> {
-  const abs = (name: string) =>
-    new URL(runtimeFileUrl(RUNTIME_TESSERACT, name), self.location.origin).href;
-  tess ??= createWorker('eng', OEM.LSTM_ONLY, {
-    workerPath: abs('worker.min.js'),
-    corePath: abs('tesseract-core-simd-lstm.wasm.js'),
-    langPath: abs('eng.traineddata.gz').replace(/\/eng\.traineddata\.gz$/, ''),
+function tesseract(languages: readonly string[]): Promise<TessWorker> {
+  const langs = (languages.length ? languages : ['eng']).join('+');
+  if (tess?.langs === langs) return tess.worker;
+  void tess?.worker.then((w) => w.terminate()).catch(() => undefined);
+  const abs = (packId: string, name: string) =>
+    new URL(runtimeFileUrl(packId, name), self.location.origin).href;
+  const worker = createWorker(langs, OEM.LSTM_ONLY, {
+    workerPath: abs(RUNTIME_TESSERACT, 'worker.min.js'),
+    corePath: abs(RUNTIME_TESSERACT, 'tesseract-core-simd-lstm.wasm.js'),
+    langPath: abs(TESSDATA_ENG, 'eng.traineddata.gz').replace(/\/eng\.traineddata\.gz$/, ''),
     gzip: true,
     cacheMethod: 'none',
     workerBlobURL: false,
   });
-  return tess;
+  worker.catch(() => {
+    if (tess?.worker === worker) tess = null;
+  });
+  tess = { langs, worker };
+  return worker;
 }
 let engineKey = '';
 
@@ -117,11 +129,10 @@ const api: PageWorkerApi = {
     const t0 = performance.now();
     flag = cfg.cancelFlag ? new Int32Array(cfg.cancelFlag) : null;
     pdfium ??= await Pdfium.load(await fetchBytes(runtimeUrl(RUNTIME_PDFIUM)));
-    configureOrt({
-      wasmBinary: await fetchBytes(runtimeUrl(RUNTIME_ORT)),
-      numThreads: cfg.threads,
-    });
-    return { ms: performance.now() - t0, threads: ortThreads() };
+    // As configureOrt decides: threads need SharedArrayBuffer (cross-origin isolation).
+    ortThreadCount =
+      typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated ? cfg.threads : 1;
+    return { ms: performance.now() - t0, threads: ortThreadCount };
   },
 
   async open(bytes, password, options) {
@@ -130,9 +141,13 @@ const api: PageWorkerApi = {
     const key = JSON.stringify(options);
     if (!engine || key !== engineKey) {
       engine?.close();
+      if (options.engine !== 'tesseract')
+        await (ortReady ??= fetchBytes(runtimeUrl(RUNTIME_ORT)).then((wasmBinary) =>
+          configureOrt({ wasmBinary, numThreads: ortThreadCount }),
+        ));
       engine =
         options.engine === 'tesseract'
-          ? new TesseractEngine(fromTesseractJs(await tesseract()), options)
+          ? new TesseractEngine(fromTesseractJs(await tesseract(options.languages ?? [])), options)
           : await IndraEngine.create(
               { pdfium, session, meta: await indraMeta(), mathMeta, file: packFile, lm },
               options,

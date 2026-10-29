@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { resolveKey, type Pack, type ResolvedFile } from '@ocr-lab/packs';
-import { handlePacks, type PackDeps } from '../src/packs';
+import { contentType, handlePacks, type PackDeps } from '../src/packs';
 
 const CONTENT = new TextEncoder().encode('0123456789abcdefghij');
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -44,11 +44,6 @@ class FakeBucket {
     const b = this.store.get(key);
     return b ? this.obj(key, b) : null;
   }
-  async put(key: string, body: ReadableStream, opts: { sha256: string }) {
-    const bytes = new Uint8Array(await new Response(body).arrayBuffer());
-    if (sha(bytes) !== opts.sha256) throw new Error('sha256 mismatch');
-    this.store.set(key, bytes);
-  }
   async get(key: string, opts: { onlyIf?: Headers; range?: Headers }) {
     const b = this.store.get(key);
     if (!b) return null;
@@ -66,20 +61,17 @@ class FakeBucket {
   }
 }
 
-function setup(upstream: Uint8Array = CONTENT, len = String(upstream.length)) {
+/** A bucket seeded (as `pnpm r2:seed` does) with the test file, unless `seeded` is false. */
+function setup(seeded = true) {
   const bucket = new FakeBucket();
-  const fetchUpstream = vi.fn(
-    async () => new Response(upstream, { headers: { 'content-length': len } }),
-  );
+  if (seeded) bucket.store.set(entry.key, CONTENT);
   const deps: PackDeps = {
     bucket: bucket as unknown as R2Bucket,
-    fetchUpstream,
-    fixedLength: (body) => body,
     resolve: (k) => (k === entry.key ? entry : undefined),
   };
   const get = (path: string, init?: RequestInit) =>
     handlePacks(new Request('https://lab.test' + path, init), deps);
-  return { bucket, fetchUpstream, get };
+  return { bucket, get };
 }
 
 describe('/packs/*', () => {
@@ -92,10 +84,9 @@ describe('/packs/*', () => {
   });
 
   it('404s anything not in the manifest, including traversal', async () => {
-    const { get, fetchUpstream } = setup();
+    const { get } = setup();
     expect((await get('/packs/test/1/other.onnx')).status).toBe(404);
     expect((await get('/packs/test/1/%2e%2e/secret')).status).toBe(404);
-    expect(fetchUpstream).not.toHaveBeenCalled();
   });
 
   it('rejects methods other than GET and HEAD', async () => {
@@ -103,36 +94,37 @@ describe('/packs/*', () => {
     expect((await get(entry.path, { method: 'PUT', body: 'x' })).status).toBe(405);
   });
 
-  it('pulls a missing file through once, then serves it from R2', async () => {
-    const { get, fetchUpstream, bucket } = setup();
-    const first = await get(entry.path);
-    expect(first.status).toBe(200);
-    expect(new Uint8Array(await first.arrayBuffer())).toEqual(CONTENT);
-    expect(first.headers.get('cache-control')).toContain('immutable');
-    expect(first.headers.get('content-length')).toBe(String(CONTENT.length));
-    const second = await get(entry.path);
-    expect(second.status).toBe(200);
-    expect(fetchUpstream).toHaveBeenCalledTimes(1);
-    expect(bucket.store.has(entry.key)).toBe(true);
+  it('serves a seeded file from R2, immutable', async () => {
+    const { get } = setup();
+    const res = await get(entry.path);
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(CONTENT);
+    expect(res.headers.get('cache-control')).toContain('immutable');
+    expect(res.headers.get('content-length')).toBe(String(CONTENT.length));
   });
 
-  it('refuses an upstream whose size differs from the manifest', async () => {
-    const { get, bucket } = setup(CONTENT, '999');
-    expect((await get(entry.path)).status).toBe(502);
-    expect(bucket.store.size).toBe(0);
-  });
-
-  it('refuses upstream bytes whose sha256 differs from the manifest', async () => {
-    const bad = CONTENT.slice();
-    bad[0] = 0;
-    const { get, bucket } = setup(bad);
-    expect((await get(entry.path)).status).toBe(502);
-    expect(bucket.store.size).toBe(0);
+  it('404s a manifest file that is not in R2, and never fetches it from elsewhere', async () => {
+    const realFetch = globalThis.fetch;
+    let fetched = false;
+    globalThis.fetch = (async () => {
+      fetched = true;
+      return new Response('');
+    }) as typeof fetch;
+    try {
+      const { get, bucket } = setup(false);
+      const res = await get(entry.path);
+      expect(res.status).toBe(404);
+      expect(await res.text()).toContain('pnpm r2:seed');
+      expect((await get(entry.path, { method: 'HEAD' })).status).toBe(404);
+      expect(bucket.store.size).toBe(0);
+      expect(fetched).toBe(false);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('answers range requests with 206', async () => {
     const { get } = setup();
-    await get(entry.path);
     const res = await get(entry.path, { headers: { range: 'bytes=2-5' } });
     expect(res.status).toBe(206);
     expect(res.headers.get('content-range')).toBe(`bytes 2-5/${CONTENT.length}`);
@@ -154,28 +146,19 @@ describe('/packs/*', () => {
     expect(res.body).toBeNull();
   });
 
-  it('serves the 1.1 language models from the manifest as bytes, pulled from the pinned commit', async () => {
-    const real = resolveKey('indra/v1.1/lm_world.npz')!;
-    expect(real.pack.id).toBe('indra-world@v1.1');
-    expect(real.upstreamUrl).toMatch(/\/resolve\/[0-9a-f]{40}\/lm_world\.npz$/);
+  it('serves every manifest file, models and runtimes, with its type', async () => {
+    expect(resolveKey('indra/v1.1/lm_world.npz')!.pack.id).toBe('indra-world@v1.1');
     expect(resolveKey('indra/v3.1/rec_cjk.onnx')).toBeUndefined();
-    const npz = new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3]);
-    const lm: ResolvedFile = {
-      ...entry,
-      file: { name: 'lm.npz', bytes: npz.length, sha256: sha(npz) },
-      key: 'test/1/lm.npz',
-      path: '/packs/test/1/lm.npz',
-      upstreamUrl: 'https://up.example/c0ffee/lm.npz',
-    };
-    const bucket = new FakeBucket();
-    const res = await handlePacks(new Request('https://lab.test' + lm.path), {
-      bucket: bucket as unknown as R2Bucket,
-      fetchUpstream: async () => new Response(npz),
-      fixedLength: (body) => body,
-      resolve: (k) => (k === lm.key ? lm : undefined),
-    });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/octet-stream');
-    expect(new Uint8Array(await res.arrayBuffer())).toEqual(npz);
+    expect(resolveKey('ort@1.30.0/ort-wasm-simd-threaded.wasm')!.pack.id).toBe(
+      'runtime-ort@1.30.0',
+    );
+    expect(resolveKey('tessdata/4.0.0_best_int/hin.traineddata.gz')!.pack.id).toBe(
+      'tess-hin@4.0.0',
+    );
+    expect(contentType('lm.npz')).toBe('application/octet-stream');
+    expect(contentType('worker.min.js')).toBe('text/javascript');
+    expect(contentType('pdfium.wasm')).toBe('application/wasm');
+    const { get } = setup();
+    expect((await get(entry.path)).headers.get('content-type')).toBe('application/octet-stream');
   });
 });

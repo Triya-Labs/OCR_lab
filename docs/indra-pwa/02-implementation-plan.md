@@ -19,6 +19,8 @@ S7 PWA UI: viewer, overlays, tabs, options, offline install ──────�
 S8 Output formats: md/html/json/chunks/jsonl/txt → searchable PDF/DOCX/CSV ✅
 S9 Hardening & perf: devices, memory, math pack, WebGPU/int8 experiments (math ✅, experiments ✅, devices open)
 S10 Lab expansion: engine adapters (tesseract.js …), benchmark & scoring (tesseract, compare, bench ✅)
+S11 Indra OCR 1.1 ✅
+S12 Product: OCR Lab on Open Engineering Tools (converter UI, everything in R2, Tesseract languages) ✅
 ```
 
 The critical path is S1 → S3 → S4 → S5 → S6 → S7. That gives a
@@ -586,6 +588,42 @@ detected as vertical but rec_cjk reads its columns under the confidence floor
 (Python too); the legacy-font check needs a group recognizer; PDFium WASM and
 pypdfium2 place neutral punctuation differently in visual-order RTL layers
 (port map §9).
+
+## S12: The product, OCR Lab on Open Engineering Tools ✅
+
+The lab becomes a public, free PDF converter for non-technical users at
+www.ocr-lab.openengtools.com: [07-product.md](07-product.md).
+
+**Delivered**
+- Hosting: every pack in R2, runtimes included (ONNX Runtime, PDFium,
+  Tesseract); the Worker serves R2 only (no pull-through from Hugging Face);
+  `pnpm r2:seed` fills the bucket from the pinned upstreams (HF commit, exact npm
+  versions on jsDelivr), sha256-checked; the e2e tests seed local R2 the same way;
+  cached `/runtime/` files move to `/packs/` without a download.
+- Engines: one engine per conversion (Compare removed). Starter sets download
+  when the first PDF is opened (Indra 41.8 MB, Tesseract 11.1 MB; Tesseract never
+  downloads ONNX Runtime). Tesseract language packs: Hindi, Spanish, French,
+  Arabic, Chinese (simplified), chosen per conversion (`EngineOptions.languages`).
+- UI: light by default (dark and system in Settings); landing page with drop
+  zone and engine cards; drop anywhere; toolbar (engine, Languages, Options in
+  plain words, Convert with progress and time left, Searchable PDF, Download split
+  button remembering the format); tabs Document, Tables (render, copy, CSV and
+  Excel per table, all tables), Markdown and HTML rendered with Source toggles
+  (HTML in a sandboxed iframe), JSON as a collapsible coloured tree, Text; Lines,
+  Timings and detailed overlays in technical mode; phone layout (Page | Result).
+- Settings in plain language (Appearance, Languages and downloads, Privacy and
+  storage, Advanced folded); a simple About page (licence details folded);
+  "Report a problem" opens a prefilled GitHub issue (no document content) from
+  the header, About, Settings and every error; a home link to openengtools.com;
+  an "Install app" hint after a successful conversion.
+
+**Verified**: Vitest 1256 tests (packs, edge, export of single tables, the
+`/runtime/` migration); `pnpm e2e` 25 passed against wrangler dev with seeded
+local R2 (first use downloads, offline conversion, every export, tables,
+Tesseract eng+hin offline with no ONNX Runtime download, script packs, math,
+history, share target, pool, problem report); manual walkthroughs on desktop and phone
+widths, light and dark (Indra on tables, Tesseract eng+hin on a scan, the
+searchable PDF read back by PDFium: 1738 characters on a scan that had none).
 
 ## Cross-cutting conventions
 

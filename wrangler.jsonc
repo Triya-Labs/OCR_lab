@@ -13,5 +13,12 @@
     "run_worker_first": ["/packs/*", "/share"],
   },
   "r2_buckets": [{ "binding": "PACKS", "bucket_name": "indra-lab-packs" }],
+  // Branch builds run `wrangler preview`, which takes its bindings from here. Previews
+  // read the production bucket on purpose: the Worker only reads R2 (GET/HEAD of
+  // version-pinned, immutable pack files), so a preview cannot change it, and a
+  // second bucket would need its own seeding (docs/indra-pwa/05-deployment.md).
+  "previews": {
+    "r2_buckets": [{ "binding": "PACKS", "bucket_name": "indra-lab-packs" }],
+  },
   "observability": { "enabled": true },
 }

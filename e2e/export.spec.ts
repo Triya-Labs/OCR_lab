@@ -1,5 +1,5 @@
 // S8 acceptance: with the network off, a read PDF exports in every format
-// (Export menu, local downloads), the office chunk loads from the service
+// (the Download menu, local downloads), the office chunk loads from the service
 // worker's cache, and each file holds what the run read: markdown equal to the
 // Python reference, Datalab JSON/chunks/HTML, DOCX/XLSX/CSV packages, a
 // searchable PDF whose OCR page PDFium reads back, and the ZIP of everything.
@@ -11,11 +11,12 @@ import { strFromU8, unzipSync } from 'fflate';
 import { Pdfium } from '../packages/pdfium/src/index';
 import {
   controlledBySW,
-  CORE,
+  convertButton,
+  expectPages,
   FIXTURES,
   GOLDEN,
   goldenFinal,
-  installPacks,
+  install,
   openPdf,
   ROOT,
 } from './helpers';
@@ -23,7 +24,7 @@ import {
 const squash = (s: string) => s.replace(/-$/, '').replace(/\s+/g, '');
 
 async function download(page: Page, kind: string): Promise<{ name: string; bytes: Buffer }> {
-  await page.getByRole('button', { name: 'Export ▾' }).click();
+  await page.getByTestId('download-menu').click();
   const item = page.locator(`[data-export="${kind}"]`);
   await expect(item).toBeEnabled();
   const [dl] = await Promise.all([page.waitForEvent('download'), item.click()]);
@@ -34,15 +35,14 @@ async function download(page: Page, kind: string): Promise<{ name: string; bytes
 test('exports every format offline', async ({ page, context }) => {
   test.setTimeout(300_000);
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page);
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByTestId('engine')).toHaveText('engine: ready', { timeout: 30_000 });
 
   await openPdf(page, join(FIXTURES, 'multipage-mixed.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('3 pages');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expectPages(page, 3);
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 180_000,
   });
@@ -113,17 +113,35 @@ test('exports every format offline', async ({ page, context }) => {
     'multipage-mixed.searchable.pdf',
   );
 
-  // A PDF read from its text layer, without tables: nothing to add, nothing to tabulate.
+  // The Tables tab: each table rendered, with its own CSV and Excel.
+  await page.getByRole('tab', { name: /Tables/ }).click();
+  await expect(page.getByTestId('tables').locator('.table-card')).toHaveCount(3);
+  const t0 = page.getByTestId('table-0');
+  await expect(t0.locator('th').first()).toHaveText('Station');
+  const [one] = await Promise.all([
+    page.waitForEvent('download'),
+    t0.getByRole('button', { name: 'Excel', exact: true }).click(),
+  ]);
+  expect(one.suggestedFilename()).toMatch(/^multipage-mixed\.table-1-page-\d\.xlsx$/);
+  const sheets = Object.keys(unzipSync(new Uint8Array(readFileSync(await one.path()))));
+  expect(sheets.filter((k) => k.startsWith('xl/worksheets/'))).toHaveLength(1);
+
+  // A PDF read from its own text, without tables: the PDF is already searchable
+  // (the searchable PDF is the file itself) and there is nothing to tabulate.
   await openPdf(page, join(FIXTURES, 'digital-cropbox.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('1 pages');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expectPages(page, 1);
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 60_000,
   });
-  await page.getByRole('button', { name: 'Export ▾' }).click();
-  await expect(page.locator('[data-export="pdf"]')).toBeDisabled();
-  await expect(page.locator('[data-export="pdf"]')).toContainText('already searchable');
+  const same = await download(page, 'pdf');
+  expect(same.name).toBe('digital-cropbox.pdf');
+  expect(same.bytes.equals(readFileSync(join(FIXTURES, 'digital-cropbox.pdf')))).toBe(true);
+  await page.getByTestId('download-menu').click();
   await expect(page.locator('[data-export="xlsx"]')).toBeDisabled();
   await expect(page.locator('[data-export="docx"]')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: /Tables/ }).click();
+  await expect(page.getByTestId('no-tables')).toBeVisible();
   await context.setOffline(false);
 });

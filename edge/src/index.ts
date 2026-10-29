@@ -18,11 +18,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === SHARE_PATH) return withSecurityHeaders(handleShare(req));
     if (url.pathname.startsWith(PACKS_PATH)) {
-      const res = await handlePacks(req, {
-        bucket: env.PACKS,
-        fetchUpstream: (u) => fetch(u, { redirect: 'follow' }),
-        fixedLength: (body, n) => body.pipeThrough(new FixedLengthStream(n)),
-      });
+      const res = await handlePacks(req, { bucket: env.PACKS });
       return withSecurityHeaders(res);
     }
     return withSecurityHeaders(await env.ASSETS.fetch(req));

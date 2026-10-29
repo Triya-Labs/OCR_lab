@@ -1,11 +1,10 @@
-// Node-only (build time and tests): the static (runtime) pack files and where
-// each comes from in node_modules. Plain JS so vite.config.ts can load it.
-import { readFileSync } from 'node:fs';
+// Node-only (tests): where each runtime pack file is in node_modules. The app
+// imports these packages' JavaScript, so the WASM it downloads from R2 must be
+// the exact bytes of the pinned dependency (packages/packs/test/runtime.test.ts).
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const manifest = JSON.parse(readFileSync(new URL('./src/packs.json', import.meta.url), 'utf8'));
 
 const SOURCES = {
   'runtime-ort@1.30.0/ort-wasm-simd-threaded.wasm': {
@@ -24,7 +23,7 @@ const SOURCES = {
     from: 'apps/web/package.json',
     specifier: 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
   },
-  'runtime-tesseract@7.0.0/eng.traineddata.gz': {
+  'tess-eng@4.0.0/eng.traineddata.gz': {
     from: 'apps/web/package.json',
     specifier: '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
   },
@@ -37,14 +36,5 @@ export function runtimeSource(packId, file) {
   return createRequire(root + s.from).resolve(s.specifier);
 }
 
-/** Every static pack file: its URL path (/runtime/<prefix>/<name>) and source path. */
-export function staticPackFiles() {
-  return manifest.packs
-    .filter((p) => p.origin === 'static')
-    .flatMap((p) =>
-      p.files.map((f) => ({
-        url: `/runtime/${p.prefix}/${f.name}`,
-        src: runtimeSource(p.id, f.name),
-      })),
-    );
-}
+/** The pack files that come from a dependency of the app (their pack id and name). */
+export const RUNTIME_FILES = Object.keys(SOURCES).map((k) => k.split('/'));

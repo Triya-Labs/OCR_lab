@@ -6,7 +6,7 @@ export type Box = [number, number, number, number];
 
 export type Mode = 'auto' | 'ocr' | 'text';
 
-/** The lab's engines (S10): Indra OCR, and Tesseract to compare with. */
+/** The engines: Indra OCR (layout, tables, reading order), or Tesseract (plain text). */
 export type EngineId = 'indra' | 'tesseract';
 
 /**
@@ -19,8 +19,16 @@ export type ScriptGroup = (typeof SCRIPT_GROUPS)[number];
 
 /** Options mirror indra-ocr's Python API one to one, plus lab-only extras. */
 export interface EngineOptions {
-  /** Which engine reads the pages (default Indra). Tesseract uses only dpi and maxPagePixels. */
+  /**
+   * Which engine reads the pages (default Indra). Tesseract uses only dpi,
+   * maxPagePixels and languages.
+   */
   engine?: EngineId;
+  /**
+   * Tesseract only: the languages to read, as traineddata names (each needs its
+   * pack), e.g. ['eng', 'hin']. Default ['eng']. Indra picks scripts itself.
+   */
+  languages?: string[];
   mode: Mode;
   /** Render resolution for OCR and detection (Python default 200). */
   dpi: number;

@@ -6,25 +6,30 @@ import { join } from 'node:path';
 import {
   CJK,
   controlledBySW,
-  CORE,
+  convertButton,
+  expectPages,
   FIXTURES,
   GOLDEN,
   goldenFinal,
-  installPacks,
+  install,
+  markdownSource,
   openPdf,
   ROOT,
   RTL,
+  setMode,
   WORLD,
 } from './helpers';
 
 async function runAndCompare(page: Page, fixture: string, config: string, pages: number) {
   await openPdf(page, join(FIXTURES, `${fixture}.pdf`));
-  await expect(page.getByTestId('doc')).toHaveText(`${pages} pages`);
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expectPages(page, pages);
+  // The options live in the toolbar of an open PDF (and stay for the next one).
+  if (config.startsWith('ocr')) await setMode(page, 'ocr');
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 180_000,
   });
-  await page.getByRole('tab', { name: 'Markdown' }).click();
+  await markdownSource(page);
   for (let i = 0; i < pages; i++) {
     const want = goldenFinal(fixture, config, i).markdown ?? '';
     const md = page.getByTestId(`result-md-${i}`);
@@ -37,8 +42,7 @@ async function runAndCompare(page: Page, fixture: string, config: string, pages:
 test('auto mode: text-layer, hybrid and scanned pages equal the reference', async ({ page }) => {
   test.setTimeout(300_000);
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page);
   await runAndCompare(page, 'multipage-mixed', 'auto', 3);
   await runAndCompare(page, 'hybrid-image-text', 'auto', 1);
 });
@@ -46,9 +50,7 @@ test('auto mode: text-layer, hybrid and scanned pages equal the reference', asyn
 test('ocr mode: deskew, quarter turns and tables equal the reference', async ({ page }) => {
   test.setTimeout(300_000);
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  await page.getByRole('button', { name: 'Close' }).click();
-  await page.getByLabel('Mode').selectOption('ocr');
+  await install(page);
   await runAndCompare(page, 'scan-skew', 'ocr', 1);
   await runAndCompare(page, 'scan-rot90', 'ocr', 1);
   await runAndCompare(page, 'digital-tables', 'ocr', 1);
@@ -60,11 +62,9 @@ test('script packs: Chinese lines go to the CJK recognizer, as indra-ocr reads t
   test.setTimeout(300_000);
   await controlledBySW(page);
   // ocr-scripts is indra-ocr's default download: every script pack.
-  await installPacks(page, [...CORE, CJK, RTL, WORLD]);
-  await page.getByRole('button', { name: 'Close' }).click();
-  await page.getByLabel('Mode').selectOption('ocr');
-  await expect(page.getByTestId('scripts-summary')).toHaveText('Scripts: all');
+  await install(page, { packs: [CJK, RTL, WORLD] });
   await runAndCompare(page, 'scan-chinese', 'ocr-scripts', 1);
+  await expect(page.getByTestId('scripts-summary')).toHaveText('+3');
   await expect(page.getByTestId('unrouted-banner')).toHaveCount(0);
 });
 
@@ -73,13 +73,12 @@ test('a script without its pack: the results offer the pack, and it reads the pa
 }) => {
   test.setTimeout(300_000);
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  await page.getByRole('button', { name: 'Close' }).click();
-  await page.getByLabel('Mode').selectOption('ocr');
-  await expect(page.getByTestId('scripts-summary')).toHaveText('Scripts: Latin only');
+  await install(page);
   await openPdf(page, join(FIXTURES, 'scan-chinese.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('1 pages');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expectPages(page, 1);
+  await setMode(page, 'ocr');
+  await expect(page.getByTestId('scripts-summary')).toHaveText('');
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 180_000,
   });
@@ -95,8 +94,8 @@ test('a script without its pack: the results offer the pack, and it reads the pa
   ).toBe(false);
   await banner.getByRole('button', { name: /Download the Chinese, Japanese, Korean pack/ }).click();
   await expect(banner).toContainText('run again', { timeout: 90_000 });
-  await expect(page.getByTestId('scripts-summary')).toHaveText('Scripts: 1 of 3');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByTestId('scripts-summary')).toHaveText('+1');
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 180_000,
   });
@@ -119,12 +118,10 @@ test('offline: a script pack reads a non-Latin page as indra-ocr does', async ({
   test.setTimeout(300_000);
   const [fixture] = nonLatin!;
   await controlledBySW(page);
-  await installPacks(page, [...CORE, CJK, RTL, WORLD]);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page, { packs: [CJK, RTL, WORLD] });
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('button', { name: '● Offline-ready' })).toBeVisible();
-  await page.getByLabel('Mode').selectOption('ocr');
+  await expect(page.getByTestId('offline-ready')).toBeVisible();
   const n = (
     JSON.parse(readFileSync(join(ROOT, 'tools', 'fixtures', 'fixtures.json'), 'utf8')) as {
       fixtures: { name: string; pages: number }[];
@@ -132,6 +129,6 @@ test('offline: a script pack reads a non-Latin page as indra-ocr does', async ({
   ).fixtures.find((f) => f.name === fixture)!.pages;
   await runAndCompare(page, fixture, 'ocr-scripts', n);
   // The text layer and preview take each line's direction from its text.
-  await page.getByRole('tab', { name: 'Preview' }).click();
+  await page.getByRole('tab', { name: 'Document' }).click();
   await expect(page.getByTestId('result-preview-0')).toBeVisible();
 });

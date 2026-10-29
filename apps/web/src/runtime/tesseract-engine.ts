@@ -17,7 +17,11 @@ import {
 import type { GrayImage, Pdfium, PdfDocument } from '@ocr-lab/pdfium';
 import type { Worker as TessWorker } from 'tesseract.js';
 
-export const TESSERACT_ENGINE_ID = 'tesseract.js@7.0.0 (eng, LSTM)';
+/** The engine and the languages it read with, e.g. 'tesseract.js@7.0.0 (eng+hin, LSTM)'. */
+export const tesseractEngineId = (languages: readonly string[] = []) =>
+  `tesseract.js@7.0.0 (${languages.length ? languages.join('+') : 'eng'}, LSTM)`;
+
+export const TESSERACT_ENGINE_ID = tesseractEngineId();
 
 export interface TessBox {
   x0: number;
@@ -87,6 +91,7 @@ export function tessPageResult(
   data: TessResult,
   size: PageResult['size'],
   timings: Record<string, number>,
+  note = TESSERACT_ENGINE_ID,
 ): PageResult {
   const lines: PageResult['lines'] = [];
   const blocks: PageResult['blocks'] = [];
@@ -116,7 +121,7 @@ export function tessPageResult(
     index,
     size,
     source: 'ocr',
-    note: TESSERACT_ENGINE_ID,
+    note,
     rotation: 0,
     skew: 0,
     vertical: false,
@@ -172,11 +177,13 @@ export class TesseractEngine {
       t0 = performance.now();
       const { data } = await this.tess.recognize(pgm(gray), {}, { blocks: true, text: false });
       const rec_ms = performance.now() - t0;
-      return tessPageResult(index, data, size, {
-        render_ms,
-        rec_ms,
-        total_ms: render_ms + rec_ms,
-      });
+      return tessPageResult(
+        index,
+        data,
+        size,
+        { render_ms, rec_ms, total_ms: render_ms + rec_ms },
+        tesseractEngineId(this.options.languages),
+      );
     } catch (e) {
       if (e instanceof AbortError) throw e;
       return { ...errorPage(index, e), size };

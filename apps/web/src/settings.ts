@@ -2,8 +2,21 @@
 // or a result; history, when enabled, lives in IndexedDB (history.ts).
 
 import { useSyncExternalStore } from 'react';
+import type { EngineId } from '@ocr-lab/engine-api';
+
+export type Theme = 'light' | 'dark' | 'system';
 
 export interface Settings {
+  /** Colour theme (light by default). */
+  theme: Theme;
+  /** The engine the next conversion uses. */
+  engine: EngineId;
+  /** Tesseract languages to read (traineddata names; only installed ones are used). */
+  tessLanguages: string[];
+  /** The format the Download button saves (an ExportKind, see export.ts). */
+  download: string;
+  /** Show technical details: line and timing tabs, overlays, the pool in the status bar. */
+  technical: boolean;
   /** Page workers; null = the device default (architecture §5). */
   workers: number | null;
   /** ONNX Runtime threads per worker; null = the device default. */
@@ -23,6 +36,11 @@ export interface Overlays {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  theme: 'light',
+  engine: 'indra',
+  tessLanguages: ['eng'],
+  download: 'docx',
+  technical: false,
   workers: null,
   threads: null,
   history: false,

@@ -2,7 +2,15 @@
 import { WORKER_MB } from '../packages/engine-api/src/sizing';
 import { expect, test, type Page } from '@playwright/test';
 import { buildLongDoc, LONG_PAGES } from './long-doc';
-import { controlledBySW, CORE, goldenFinal, installPacks, openPdf } from './helpers';
+import {
+  controlledBySW,
+  convertButton,
+  expectPages,
+  goldenFinal,
+  install,
+  markdownSource,
+  openPdf,
+} from './helpers';
 
 let longDoc = '';
 test.beforeAll(async () => {
@@ -12,15 +20,14 @@ test.beforeAll(async () => {
 /** Packs installed, the 30-page document open; `query` sets the pool shape (?workers=N&threads=M). */
 async function ready(page: Page, query = '') {
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page);
   if (query) await page.goto(`/${query}`);
   await openPdf(page, longDoc);
-  await expect(page.getByTestId('doc')).toHaveText('30 pages');
+  await expectPages(page, 30);
 }
 
 const status = (page: Page) => page.getByTestId('ocr-status');
-const run = (page: Page) => page.getByRole('button', { name: 'Run', exact: true }).click();
+const run = (page: Page) => convertButton(page).click();
 
 test('30 pages: results arrive out of order, are shown in order, and equal the reference', async ({
   page,
@@ -41,7 +48,7 @@ test('30 pages: results arrive out of order, are shown in order, and equal the r
   expect(arrival[0]).toBeGreaterThan(0); // page 0 did not finish first: later pages arrived before it
   expect([...arrival].sort((a, b) => a - b)).toEqual(LONG_PAGES.map((_, i) => i));
 
-  await page.getByRole('tab', { name: 'Markdown' }).click();
+  await markdownSource(page);
   for (const [i, [fixture, index]] of LONG_PAGES.entries()) {
     const want = goldenFinal(fixture, 'auto', index).markdown ?? '';
     const md = page.getByTestId(`result-md-${i}`);

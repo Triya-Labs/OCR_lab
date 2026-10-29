@@ -3,7 +3,7 @@
 // their sha256 matches the manifest.
 
 import type { Pack, PackFile } from './manifest';
-import { PACKS_PATH, RUNTIME_PATH } from './paths';
+import { PACKS_PATH } from './paths';
 
 export const PACKS_CACHE = 'ocr-lab-packs-v1';
 const SHA_HEADER = 'X-Pack-Sha256';
@@ -32,7 +32,7 @@ export interface InstallOptions {
 }
 
 export function filePath(pack: Pack, file: PackFile): string {
-  return `${pack.origin === 'static' ? RUNTIME_PATH : PACKS_PATH}${pack.prefix}/${file.name}`;
+  return `${PACKS_PATH}${pack.prefix}/${file.name}`;
 }
 
 export class PackIntegrityError extends Error {}

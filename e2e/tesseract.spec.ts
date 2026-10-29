@@ -1,63 +1,75 @@
-// S10: Tesseract, the lab's second engine. Its pack (tesseract.js worker, SIMD
-// LSTM core, English model) installs from the site like the others, no Indra
-// models needed; with the network off, Tesseract reads a scanned fixture page.
+// Tesseract, the second engine: its basic set (tesseract.js worker, SIMD LSTM
+// core, English) and a language pack install from R2 without ONNX Runtime or any
+// Indra model; with the network off, Tesseract reads a scanned page in English
+// and Hindi, and the searchable PDF carries its text.
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { controlledBySW, CORE, FIXTURES, installPacks, openPdf, RUNTIME } from './helpers';
+import { Pdfium } from '../packages/pdfium/src/index';
+import {
+  controlledBySW,
+  convert,
+  expectPages,
+  FIXTURES,
+  HINDI,
+  install,
+  jsonText,
+  markdownSource,
+  openPdf,
+  ROOT,
+} from './helpers';
 
-test('Tesseract reads a scanned page offline', async ({ page, context }) => {
+const cached = (page: import('@playwright/test').Page, path: string) =>
+  page.evaluate(async (p) => !!(await (await caches.open('ocr-lab-packs-v1')).match(p)), path);
+
+test('Tesseract reads a scanned page offline in the chosen languages', async ({
+  page,
+  context,
+}) => {
   test.setTimeout(240_000);
   await controlledBySW(page);
-  const engine = page.getByRole('combobox', { name: 'Engine', exact: true });
-  await expect(engine.locator('option[value="tesseract"]')).toHaveAttribute('disabled', '');
-  await installPacks(page, [...RUNTIME, 'runtime-tesseract@7.0.0']);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.locator('.engine-cards [data-engine="tesseract"]').click();
+  await install(page, { engine: 'tesseract', packs: [HINDI] });
+  // Nothing of Indra was downloaded.
+  expect(await cached(page, '/packs/ort@1.30.0/ort-wasm-simd-threaded.wasm')).toBe(false);
+  expect(await cached(page, '/packs/indra/v1.1/rec.onnx')).toBe(false);
+  expect(await cached(page, '/packs/tessdata/4.0.0_best_int/hin.traineddata.gz')).toBe(true);
+
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId('engine')).toHaveText('engine: ready', { timeout: 30_000 });
-  await engine.selectOption('tesseract');
-  await expect(page.getByLabel('Mode')).toBeDisabled();
+  await expect(page.getByTestId('offline-ready')).toBeVisible();
   await openPdf(page, join(FIXTURES, 'scan-article.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('1 pages');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
-    timeout: 180_000,
-  });
-  await page.getByRole('tab', { name: 'Markdown' }).click();
+  await expectPages(page, 1);
+  await page.getByTestId('languages').click();
+  await page.locator(`[data-pack="${HINDI}"] input`).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('languages-summary')).toHaveText('English + Hindi');
+  await convert(page);
+
+  await markdownSource(page);
   const md = (await page.getByTestId('result-md-0').textContent())!;
   expect(md).toContain('Sediment Transport');
   expect(md).toContain('turbidity');
-  await page.getByRole('tab', { name: 'JSON' }).click();
-  const page0 = JSON.parse((await page.getByTestId('result-jsonl').textContent())!);
-  expect(page0.note).toContain('tesseract.js@7.0.0');
-  expect(page0.lines.length).toBeGreaterThan(20);
-  await context.setOffline(false);
-});
+  const pages = (await jsonText(page)) as { note: string; lines: unknown[] }[];
+  expect(pages[0]!.note).toBe('tesseract.js@7.0.0 (eng+hin, LSTM)');
+  expect(pages[0]!.lines.length).toBeGreaterThan(20);
+  await page.getByRole('tab', { name: 'Tables' }).click();
+  await expect(page.getByTestId('no-tables')).toContainText('Indra OCR');
 
-test('Compare: both engines on the same PDF, page by page', async ({ page }) => {
-  test.setTimeout(300_000);
-  await controlledBySW(page);
-  await installPacks(page, [...CORE, 'runtime-tesseract@7.0.0']);
-  await page.getByRole('button', { name: 'Close' }).click();
-  await openPdf(page, join(FIXTURES, 'scan-article.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('1 pages');
-  const done = () =>
-    expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
-      timeout: 180_000,
-    });
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await done();
-  await page.getByRole('tab', { name: 'Compare' }).click();
-  await expect(page.getByText('Run this PDF with both engines')).toBeVisible();
-  await page.getByRole('combobox', { name: 'Engine', exact: true }).selectOption('tesseract');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await done();
-  const scores = page.getByTestId('compare-scores-0');
-  await expect(scores).toBeVisible();
-  const [, cerPct] = /CER ([\d.]+)%/.exec((await scores.textContent())!)!;
-  // The same scanned article: the engines agree on most characters.
-  expect(Number(cerPct)).toBeLessThan(15);
-  await expect(
-    page.getByTestId('compare-page-0').locator('ins.diff, del.diff').first(),
-  ).toBeVisible();
+  // The searchable PDF: the scan, with Tesseract's text under it.
+  const [dl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('searchable-pdf').click(),
+  ]);
+  expect(dl.suggestedFilename()).toBe('scan-article.searchable.pdf');
+  const require = createRequire(join(ROOT, 'packages/pdfium/package.json'));
+  const pdfium = await Pdfium.load(readFileSync(require.resolve('@embedpdf/pdfium/pdfium.wasm')));
+  const doc = pdfium.open(new Uint8Array(readFileSync(await dl.path())));
+  const tp = doc.page(0).textPage();
+  let text = '';
+  for (let k = 0; k < tp.count(); k++) text += String.fromCodePoint(tp.unicode(k));
+  doc.close();
+  expect(text).toContain('Sediment Transport');
+  await context.setOffline(false);
 });

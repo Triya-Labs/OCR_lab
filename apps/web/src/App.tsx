@@ -1,26 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { PACKS, packBytes } from '@ocr-lab/packs';
+import { DEFAULT_OPTIONS as ENGINE_DEFAULTS, type EngineId } from '@ocr-lab/engine-api';
 import { usePacks } from './hooks/usePacks';
 import { useLaunchFiles } from './hooks/useLaunchFiles';
 import { useSharedFile } from './hooks/useSharedFile';
 import { useEngine } from './hooks/useEngine';
 import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
+import { useStarter } from './hooks/useStarter';
+import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { devicePlan } from './runtime/ocr';
-import { DEFAULT_OPTIONS as ENGINE_DEFAULTS } from '@ocr-lab/engine-api';
-import { TopBar, type UiOptions, DEFAULT_UI_OPTIONS, runScripts } from './ui/TopBar';
-import { INDRA_CORE, INDRA_MATH, installedScripts } from './scripts';
-import { UnroutedBanner } from './ui/UnroutedBanner';
+import { DEFAULT_UI_OPTIONS, isPdf, PDF_ACCEPT, runScripts, type UiOptions } from './options';
+import { INDRA_MATH, installedScripts } from './scripts';
+import { runLanguages } from './languages';
+import { STARTER, starterBytes, VIEWER } from './starter';
 import { parsePageRange } from './page-range';
-import { OfflinePanel } from './ui/OfflinePanel';
+import { updateSettings, useSettings } from './settings';
+import { formatBytes } from './format';
+import { Header } from './ui/Header';
+import { Landing } from './ui/Landing';
+import { Toolbar } from './ui/Toolbar';
+import { UnroutedBanner } from './ui/UnroutedBanner';
+import { SettingsPanel } from './ui/SettingsPanel';
 import { DocumentPane } from './ui/DocumentPane';
 import { PageList, type PageStates } from './ui/PageList';
 import { ResultsPane } from './ui/ResultsPane';
-import type { EngineRuns } from './ui/CompareView';
 import { StatusBar } from './ui/StatusBar';
 import { About } from './ui/About';
-import { formatBytes } from './format';
+import { DiagnosticsContext, ReportLink } from './ui/ReportLink';
+import { diagnosticsReport } from './ui/DiagnosticsSettings';
+import { UploadIcon } from './ui/icons';
 
 function useHashRoute(): string {
   const [hash, setHash] = useState(location.hash);
@@ -32,35 +41,48 @@ function useHashRoute(): string {
   return hash.replace(/^#/, '') || '/';
 }
 
-const REQUIRED = PACKS.filter((p) => !p.optional);
-// The runtimes the viewer needs (PDFium, ONNX Runtime); optional static packs (Tesseract) are extras.
-const RUNTIME = PACKS.filter((p) => p.origin === 'static' && !p.optional);
+/** Light by default; dark or the device's choice when the user picks it (Settings). */
+function useTheme(theme: string) {
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+}
 
 export function App() {
   const route = useHashRoute();
   const packs = usePacks();
+  const settings = useSettings();
+  useTheme(settings.theme);
   const sw = useRegisterSW({ immediate: true });
   const [needRefresh] = sw.needRefresh;
   const [file, setFile] = useState<File | null>(null);
   const [page, setPage] = useState(0);
   const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  // Narrow screens show the page or the result.
+  const [view, setView] = useState<'page' | 'result'>('page');
   // The block selected in the viewer or the output (page, block index).
   const [sel, setSel] = useState<{ page: number; block: number } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
   const onFile = useCallback((f: File) => {
     setFile(f);
     setPage(0);
     setSel(null);
+    setView('page');
   }, []);
+  const openPicker = () => input.current?.click();
   useLaunchFiles(onFile);
   const shareMessage = useSharedFile(onFile);
 
   const complete = (id: string) => packs.status[id]?.complete ?? false;
-  const runtimeInstalled = RUNTIME.every((p) => complete(p.id));
-  const requiredInstalled = REQUIRED.every((p) => complete(p.id));
-  const engine = useEngine(runtimeInstalled);
+  const engineId: EngineId = settings.engine;
+  const viewerInstalled = VIEWER.every((p) => complete(p.id));
+  const engine = useEngine(viewerInstalled);
   const doc = useDocument(file, engine.status === 'ready');
   const ocr = useOcr();
+  // The engine's English set downloads by itself once a PDF is open.
+  const starter = useStarter(packs, STARTER[engineId], !!file);
   const { reset: resetOcr } = ocr;
   const ocrState = useRef(ocr.state);
   ocrState.current = ocr.state;
@@ -77,19 +99,6 @@ export function App() {
     if (!same) resetOcr();
   }, [file, resetOcr]);
   const shown = ocr.state.status === 'idle' ? null : ocr.state;
-  // The last finished run of each engine, for the Compare tab (only runs of the PDF shown count).
-  const [finished, setFinished] = useState<EngineRuns>({});
-  useEffect(() => {
-    const s = ocr.state;
-    if (s.status === 'done' || s.status === 'cancelled')
-      setFinished((f) => ({ ...f, [s.info.options.engine ?? 'indra']: s }));
-  }, [ocr.state]);
-  const runs: EngineRuns = Object.fromEntries(
-    Object.entries(finished).filter(
-      ([, r]) =>
-        shown && r.info.fileName === shown.info.fileName && r.info.fileSize === shown.info.fileSize,
-    ),
-  );
   // A run from the history is drawn on the page only when its PDF is the open one.
   const active =
     shown && file && shown.info.fileName === file.name && shown.info.fileSize === file.size
@@ -107,142 +116,239 @@ export function App() {
     }
   const selectBlock = useCallback((p: number, block: number | null) => {
     setSel(block === null ? null : { page: p, block });
-    if (block !== null) setPage(p);
+    if (block !== null) {
+      setPage(p);
+      setView('page');
+    }
   }, []);
-  const coreInstalled = complete(INDRA_CORE);
   const scriptsInstalled = installedScripts(complete);
-  const tesseractInstalled = complete('runtime-tesseract@7.0.0');
-  const engineId = options.engine === 'tesseract' && tesseractInstalled ? 'tesseract' : 'indra';
   const range = doc.status === 'open' ? parsePageRange(options.pages, doc.pageCount) : null;
   const pagesError = range && 'error' in range ? range.error : null;
-  const runBlocked =
-    doc.status !== 'open'
-      ? 'Open a PDF first'
-      : engineId === 'indra' && !coreInstalled
-        ? 'Download the core models first (Make available offline)'
-        : pagesError
-          ? `Pages: ${pagesError}`
-          : null;
+  const preparingWhy = starter.missing.length
+    ? starter.busy
+      ? 'Preparing the engine…'
+      : 'Download the engine first'
+    : null;
+  const runBlocked = !file
+    ? 'Open a PDF first'
+    : (preparingWhy ??
+      (doc.status === 'error'
+        ? 'This PDF cannot be opened'
+        : doc.status !== 'open'
+          ? 'Opening the PDF…'
+          : pagesError
+            ? `Pages: ${pagesError}`
+            : null));
   const onRun = () => {
     if (doc.status !== 'open' || !file || !range || 'error' in range) return;
-    const { pages: _, scripts: __, ...engine } = options;
+    const { pages: _, scripts: __, ...rest } = options;
+    setView('result');
     void ocr.run(
       file,
       doc.password,
       doc.pageCount,
       {
         ...ENGINE_DEFAULTS,
-        ...engine,
+        ...rest,
         engine: engineId,
-        math: options.math && complete(INDRA_MATH),
-        scripts: runScripts(options, scriptsInstalled),
+        math: engineId === 'indra' && options.math && complete(INDRA_MATH),
+        scripts: engineId === 'indra' ? runScripts(options, scriptsInstalled) : [],
+        ...(engineId === 'tesseract'
+          ? { mode: 'ocr' as const, languages: runLanguages(settings.tessLanguages, complete) }
+          : {}),
         maxPagePixels: devicePlan().maxPagePixels,
       },
       range.pages,
     );
   };
+  const installApp = useInstallPrompt();
   const shellReady = typeof navigator !== 'undefined' && !!navigator.serviceWorker?.controller;
-  const missingBytes = REQUIRED.filter((p) => !complete(p.id)).reduce(
-    (s, p) => s + packBytes(p),
-    0,
-  );
+  const offlineReady = shellReady && STARTER[engineId].every((p) => complete(p.id));
+  const diagnostics = () => diagnosticsReport(packs, engine, ocr.state);
 
-  if (route === '/about') return <About />;
+  if (route === '/about')
+    return (
+      <DiagnosticsContext.Provider value={diagnostics}>
+        <About />
+      </DiagnosticsContext.Provider>
+    );
 
+  const preparing = starter.busy
+    ? `Preparing the engine (first time only): ${formatBytes(starter.loaded)} of ${formatBytes(starter.total)}`
+    : null;
   return (
-    <div className="app">
-      <TopBar
-        file={file}
-        onFile={onFile}
-        options={options}
-        onOptions={setOptions}
-        scriptsInstalled={scriptsInstalled}
-        mathInstalled={complete(INDRA_MATH)}
-        tesseractInstalled={tesseractInstalled}
-        offlineReady={shellReady && requiredInstalled}
-        onOpenPanel={() => setPanelOpen(true)}
-        pagesError={pagesError}
-        runBlocked={runBlocked}
-        running={ocr.state.status === 'running'}
-        onRun={onRun}
-        onCancel={ocr.cancel}
-      />
-      {needRefresh && (
-        <div className="banner" role="status">
-          A new version of OCR Lab is ready.
-          <button onClick={() => void sw.updateServiceWorker(true)}>Reload</button>
-        </div>
-      )}
-      {shown && !active && (
-        <div className="banner info" role="status">
-          Showing a saved run of “{shown.info.fileName}”. Open that PDF to see it on the pages.
-        </div>
-      )}
-      {shareMessage && (
-        <div className="banner" role="status">
-          {shareMessage}
-        </div>
-      )}
-      {active && (
-        <UnroutedBanner
-          run={active}
-          packs={packs}
-          enabled={options.scripts}
-          onEnable={(g) => setOptions((o) => ({ ...o, scripts: { ...o.scripts, [g]: true } }))}
+    <DiagnosticsContext.Provider value={diagnostics}>
+      <div
+        className={dragging ? 'app dragging' : 'app'}
+        onDragOver={(e) => {
+          if (![...e.dataTransfer.types].includes('Files')) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const f = [...e.dataTransfer.files].find(isPdf);
+          if (f) onFile(f);
+        }}
+      >
+        <input
+          ref={input}
+          type="file"
+          accept={PDF_ACCEPT}
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onFile(f);
+            e.target.value = '';
+          }}
         />
-      )}
-      {!requiredInstalled && (
-        <div className="banner info" role="status">
-          Download the engine and models once (about {formatBytes(missingBytes)}) to view and OCR
-          PDFs offline. Your PDFs never leave this device.
-          <button onClick={() => setPanelOpen(true)}>Make available offline</button>
-        </div>
-      )}
-      <main className="workspace">
-        <PageList
-          doc={doc}
-          docKey={file ? file.name + file.size : ''}
-          page={page}
-          onPage={setPage}
-          states={pageStates}
-        />
-        <DocumentPane
-          file={file}
-          onFile={onFile}
-          doc={doc}
+        <Header offlineReady={offlineReady} onSettings={() => setSettingsOpen(true)} />
+        {needRefresh && (
+          <div className="banner" role="status">
+            A new version of OCR Lab is ready.
+            <button onClick={() => void sw.updateServiceWorker(true)}>Reload</button>
+          </div>
+        )}
+        {shareMessage && (
+          <div className="banner" role="status">
+            {shareMessage}
+          </div>
+        )}
+        {(file || shown) && (
+          <>
+            <Toolbar
+              file={file}
+              doc={doc}
+              onOpen={openPicker}
+              onClose={() => {
+                setFile(null);
+                resetOcr();
+              }}
+              engine={engineId}
+              onEngine={(e) => updateSettings({ engine: e })}
+              options={options}
+              onOptions={setOptions}
+              packs={packs}
+              scriptsInstalled={scriptsInstalled}
+              tessChosen={settings.tessLanguages}
+              onTessChosen={(l) => updateSettings({ tessLanguages: l })}
+              pagesError={pagesError}
+              runBlocked={runBlocked}
+              ocr={ocr.state}
+              pdf={
+                active && file && doc.status === 'open' ? { file, password: doc.password } : null
+              }
+              onRun={onRun}
+              onCancel={ocr.cancel}
+              view={view}
+              onView={setView}
+            />
+            {starter.busy && (
+              <div className="banner info" role="status" data-testid="starter-progress">
+                <span>{preparing}. After this, it also works offline.</span>
+                <progress value={starter.loaded} max={starter.total} />
+              </div>
+            )}
+            {starter.error && !starter.busy && (
+              <div className="banner warn" role="alert" data-testid="starter-error">
+                <span>The engine could not be downloaded: {starter.error}</span>
+                <button onClick={starter.install}>Try again</button>
+                <ReportLink error={starter.error} />
+              </div>
+            )}
+            {shown && !active && (
+              <div className="banner info" role="status">
+                Showing a saved conversion of “{shown.info.fileName}”. Open that PDF to see it on
+                the pages.
+              </div>
+            )}
+            {installApp && ocr.state.status === 'done' && (
+              <div className="banner info" role="status" data-testid="install-hint">
+                <span>
+                  Install OCR Lab as an app: open PDFs from your computer, also without internet.
+                </span>
+                <button className="primary small-button" onClick={installApp.install}>
+                  Install
+                </button>
+                <button className="small-button" onClick={installApp.dismiss}>
+                  Not now
+                </button>
+              </div>
+            )}
+            {active && (
+              <UnroutedBanner
+                run={active}
+                packs={packs}
+                enabled={options.scripts}
+                onEnable={(g) =>
+                  setOptions((o) => ({ ...o, scripts: { ...o.scripts, [g]: true } }))
+                }
+              />
+            )}
+            <main className={`workspace show-${view}`}>
+              <PageList
+                doc={doc}
+                docKey={file ? file.name + file.size : ''}
+                page={page}
+                onPage={setPage}
+                states={pageStates}
+              />
+              <DocumentPane
+                file={file}
+                doc={doc}
+                engine={engine}
+                preparing={
+                  preparing ?? (starter.missing.length ? 'The engine is not downloaded yet.' : null)
+                }
+                page={page}
+                onPage={setPage}
+                result={active?.run.pages[page] ?? null}
+                stage={pageStates[page] ?? null}
+                selected={sel?.page === page ? sel.block : null}
+                onSelect={(b) => selectBlock(page, b)}
+              />
+              <ResultsPane ocr={ocr.state} page={page} selected={sel} onSelect={selectBlock} />
+            </main>
+          </>
+        )}
+        {!file && !shown && (
+          <main className="landing-wrap">
+            <Landing
+              onOpen={openPicker}
+              onFile={onFile}
+              engine={engineId}
+              onEngine={(e) => updateSettings({ engine: e })}
+              setupBytes={packs.loaded ? starterBytes(engineId, complete) : 0}
+            />
+          </main>
+        )}
+        <StatusBar
+          shellReady={shellReady}
+          modelsReady={offlineReady}
           engine={engine}
-          page={page}
-          onPage={setPage}
-          result={active?.run.pages[page] ?? null}
-          stage={pageStates[page] ?? null}
-          selected={sel?.page === page ? sel.block : null}
-          onSelect={(b) => selectBlock(page, b)}
-        />
-        <ResultsPane
-          ocr={ocr.state}
-          page={page}
-          selected={sel}
-          onSelect={selectBlock}
-          pdf={active && file && doc.status === 'open' ? { file, password: doc.password } : null}
-          runs={runs}
-        />
-      </main>
-      <StatusBar
-        shellReady={shellReady}
-        modelsReady={requiredInstalled}
-        engine={engine}
-        doc={doc}
-        ocr={ocr.state}
-      />
-      {panelOpen && (
-        <OfflinePanel
-          packs={packs}
-          engine={engine}
-          onClose={() => setPanelOpen(false)}
-          onShowRun={ocr.show}
+          doc={doc}
           ocr={ocr.state}
         />
-      )}
-    </div>
+        {dragging && (
+          <div className="drop-overlay" aria-hidden="true">
+            <UploadIcon size={40} />
+            <p>Drop the PDF to open it</p>
+          </div>
+        )}
+        {settingsOpen && (
+          <SettingsPanel
+            packs={packs}
+            engine={engine}
+            onClose={() => setSettingsOpen(false)}
+            onShowRun={ocr.show}
+            ocr={ocr.state}
+          />
+        )}
+      </div>
+    </DiagnosticsContext.Provider>
   );
 }

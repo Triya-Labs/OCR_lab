@@ -9,31 +9,26 @@ import {
   documentChunks,
   documentHtml,
   documentJson,
-  exportDoc,
+  documentTables,
+  type DocTable,
   type ExportDoc,
 } from '@ocr-lab/formats';
 import type { OcrState } from '../hooks/useOcr';
 import { renderMarkdown } from '../markdown';
 import { baseName, copyText, downloadBlob, downloadText } from '../download';
-import { EXPORTS, exportFile, unavailable, type ExportKind, type PdfSource } from '../export';
-import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
-import { TESSERACT_ENGINE_ID } from '../runtime/tesseract-engine';
+import { exportFile, tableFile, tableTsv } from '../export';
+import { useSettings } from '../settings';
 import { LOW_CONF, blockColor } from './blocks';
-import { CompareView, type EngineRuns } from './CompareView';
 import { SCRIPT_PACKS } from '../scripts';
+import { useExportDoc } from './DownloadButton';
+import { CheckIcon, CopyIcon, DownloadIcon, TableIcon } from './icons';
+import { JsonTree } from './JsonTree';
+import { ReportLink } from './ReportLink';
+import { duration } from './RunProgress';
 
-const TABS = [
-  'Preview',
-  'Markdown',
-  'HTML',
-  'JSON',
-  'Chunks',
-  'Text',
-  'Lines',
-  'Timings',
-  'Compare',
-] as const;
-type Tab = (typeof TABS)[number];
+const TABS = ['Document', 'Tables', 'Markdown', 'HTML', 'JSON', 'Text'] as const;
+const TECH_TABS = ['Lines', 'Timings'] as const;
+type Tab = (typeof TABS)[number] | (typeof TECH_TABS)[number];
 
 interface Props {
   ocr: OcrState;
@@ -41,63 +36,64 @@ interface Props {
   page: number;
   selected: { page: number; block: number } | null;
   onSelect: (page: number, block: number | null) => void;
-  /** The open PDF, when the results are a run of it (for the searchable PDF). */
-  pdf: PdfSource | null;
-  /** The last finished run of each engine on the PDF shown (Compare tab). */
-  runs: EngineRuns;
 }
 
 type Active = Exclude<OcrState, { status: 'idle' }>;
 
-/** The run's done pages, in order, as every exporter reads them. */
-function useExportDoc(ocr: Active): ExportDoc {
-  return useMemo(
+export function ResultsPane({ ocr, page, selected, onSelect }: Props) {
+  const [tab, setTab] = useState<Tab>('Document');
+  const { technical } = useSettings();
+  const tabs: readonly Tab[] = technical ? [...TABS, ...TECH_TABS] : TABS;
+  const shown = tabs.includes(tab) ? tab : 'Document';
+  const tableCount = useMemo(
     () =>
-      exportDoc(
-        ocr.run,
-        ocr.info.fileName,
-        ocr.info.engine ??
-          (ocr.info.options.engine === 'tesseract' ? TESSERACT_ENGINE_ID : INDRA_ENGINE_ID),
-        ocr.info.options,
-      ),
-    [ocr.run, ocr.info],
+      ocr.status === 'idle'
+        ? 0
+        : documentTables(
+            ocr.run.order.map((i) => ocr.run.pages[i]).filter((p): p is PageResult => !!p),
+          ).length,
+    [ocr],
   );
-}
-
-export function ResultsPane({ ocr, page, selected, onSelect, pdf, runs }: Props) {
-  const [tab, setTab] = useState<Tab>('Preview');
   return (
     <section className="results" aria-label="Results">
       <div className="tabs" role="tablist">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             role="tab"
-            aria-selected={t === tab}
-            className={t === tab ? 'tab active' : 'tab'}
+            aria-selected={t === shown}
+            className={t === shown ? 'tab active' : 'tab'}
             onClick={() => setTab(t)}
           >
             {t}
+            {t === 'Tables' && tableCount > 0 && <span className="count">{tableCount}</span>}
           </button>
         ))}
       </div>
-      <div className="tab-body" role="tabpanel" aria-label={tab}>
+      <div className="tab-body" role="tabpanel" aria-label={shown}>
         {ocr.status === 'idle' ? (
-          <p className="muted">Results for each page stream in here once the OCR engine runs.</p>
+          <div className="results-empty">
+            <p className="big">Ready to convert</p>
+            <p className="muted">
+              Pick the engine and options above, then press <b>Convert</b>. Results appear here page
+              by page, and you can download them in the format you need.
+            </p>
+          </div>
         ) : (
           <>
-            <OcrSummary ocr={ocr} pdf={pdf} />
-            {tab === 'Preview' && <PagesView ocr={ocr} selected={selected} onSelect={onSelect} />}
-            {tab === 'Markdown' && <PagesView ocr={ocr} raw selected={null} onSelect={onSelect} />}
-            {tab === 'HTML' && <WholeDocument ocr={ocr} kind="html" />}
-            {tab === 'JSON' && <JsonView ocr={ocr} />}
-            {tab === 'Chunks' && <WholeDocument ocr={ocr} kind="chunks" />}
-            {tab === 'Text' && <WholeDocument ocr={ocr} kind="text" />}
-            {tab === 'Lines' && (
+            <OcrSummary ocr={ocr} />
+            {shown === 'Document' && (
+              <PagesView ocr={ocr} mode="blocks" selected={selected} onSelect={onSelect} />
+            )}
+            {shown === 'Tables' && <TablesView ocr={ocr} onSelect={onSelect} />}
+            {shown === 'Markdown' && <MarkdownView ocr={ocr} onSelect={onSelect} />}
+            {shown === 'HTML' && <HtmlView ocr={ocr} />}
+            {shown === 'JSON' && <JsonView ocr={ocr} />}
+            {shown === 'Text' && <WholeDocument ocr={ocr} kind="text" />}
+            {shown === 'Lines' && (
               <LinesView ocr={ocr} page={page} selected={selected} onSelect={onSelect} />
             )}
-            {tab === 'Timings' && <TimingsView ocr={ocr} />}
-            {tab === 'Compare' && <CompareView runs={runs} />}
+            {shown === 'Timings' && <TimingsView ocr={ocr} />}
           </>
         )}
       </div>
@@ -105,98 +101,38 @@ export function ResultsPane({ ocr, page, selected, onSelect, pdf, runs }: Props)
   );
 }
 
-function OcrSummary({ ocr, pdf }: { ocr: Active; pdf: PdfSource | null }) {
+function OcrSummary({ ocr }: { ocr: Active }) {
   const { run } = ocr;
   const total = run.order.length;
+  const errors = run.order.filter((i) => run.pages[i]?.source === 'error').length;
   const label =
     ocr.status === 'running'
-      ? `${run.done}/${total} pages`
+      ? `Reading… ${run.done} of ${total} page${total > 1 ? 's' : ''}`
       : ocr.status === 'done'
-        ? `${total} pages done in ${(run.ms / 1000).toFixed(1)} s`
+        ? `${total} page${total > 1 ? 's' : ''} converted in ${duration(run.ms)}`
         : ocr.status === 'cancelled'
-          ? `cancelled: ${run.done}/${total} pages done`
-          : `error: ${ocr.message}`;
+          ? `Stopped: ${run.done} of ${total} pages converted`
+          : `Something went wrong: ${ocr.message}`;
   return (
     <div className="ocr-summary-row">
-      <p className="ocr-summary" data-testid="ocr-status" data-status={ocr.status}>
-        {label}
+      <p className={`ocr-summary ${ocr.status}`} data-testid="ocr-status" data-status={ocr.status}>
+        {ocr.status === 'done' && <CheckIcon size={16} />} {label}
+        {errors > 0 && ocr.status !== 'error' && (
+          <span className="error">
+            {' '}
+            · {errors} page{errors > 1 ? 's' : ''} could not be read
+          </span>
+        )}
       </p>
       <span className="spacer" />
-      <CopyButton text={() => documentMarkdown(run)} label="Copy markdown" />
-      <ExportMenu ocr={ocr} pdf={pdf} />
-    </div>
-  );
-}
-
-/** Every output format as a local download; the binary ones load on first use. */
-function ExportMenu({ ocr, pdf }: { ocr: Active; pdf: PdfSource | null }) {
-  const doc = useExportDoc(ocr);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<ExportKind | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
-  const run = async (kind: ExportKind) => {
-    setBusy(kind);
-    setError(null);
-    try {
-      const f = await exportFile(kind, doc, pdf);
-      downloadBlob(f.name, f.blob);
-      setOpen(false);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <div className="export" ref={root}>
-      <button
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={!doc.pages.length}
-        onClick={() => setOpen((o) => !o)}
-      >
-        Export ▾
-      </button>
-      {open && (
-        <div className="export-menu" role="menu" aria-label="Export">
-          {EXPORTS.map((x) => {
-            const why = unavailable(x.kind, doc, pdf);
-            return (
-              <button
-                key={x.kind}
-                role="menuitem"
-                data-export={x.kind}
-                disabled={!!why || busy !== null}
-                title={why ?? x.hint}
-                onClick={() => void run(x.kind)}
-              >
-                <span>{busy === x.kind ? `${x.label}…` : x.label}</span>
-                <span className="muted small">{why ?? x.hint}</span>
-              </button>
-            );
-          })}
-          {error && (
-            <p className="error small" role="alert">
-              {error}
-            </p>
-          )}
-          <p className="muted small">Files are made on this device; nothing is uploaded.</p>
-        </div>
+      {(ocr.status === 'error' || errors > 0) && (
+        <ReportLink
+          error={
+            ocr.message ?? run.order.map((i) => run.pages[i]?.note).find((n) => n) ?? undefined
+          }
+        />
       )}
+      <CopyButton text={() => documentMarkdown(run)} label="Copy all" />
     </div>
   );
 }
@@ -205,6 +141,7 @@ function CopyButton({ text, label = 'Copy' }: { text: () => string; label?: stri
   const [done, setDone] = useState(false);
   return (
     <button
+      className="small-button"
       onClick={() =>
         void copyText(text()).then((ok) => {
           setDone(ok);
@@ -212,8 +149,37 @@ function CopyButton({ text, label = 'Copy' }: { text: () => string; label?: stri
         })
       }
     >
-      {done ? 'Copied' : label}
+      {done ? <CheckIcon size={15} /> : <CopyIcon size={15} />} {done ? 'Copied' : label}
     </button>
+  );
+}
+
+/** Two or three view choices ("Rendered | Source"). */
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="segmented small" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          role="radio"
+          aria-checked={value === v}
+          className={value === v ? 'on' : ''}
+          onClick={() => onChange(v)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -222,24 +188,35 @@ function pageState(ocr: Active, i: number): string {
   return p ? (p.source === 'error' ? 'error' : 'done') : (ocr.stages[i] ?? 'queued');
 }
 
+const STAGE: Record<string, string> = {
+  queued: 'waiting',
+  render: 'rendering',
+  text: 'reading text',
+  orient: 'checking orientation',
+  det: 'finding lines',
+  rec: 'reading',
+  order: 'ordering',
+};
+
 /**
  * Every page of the run in document order: its output when done, its stage while
- * running. Preview renders each block (click: show it on the page); raw shows the
- * page markdown as text.
+ * running. `blocks`: rendered block by block (click: show it on the page);
+ * `prose`: rendered as one article; `raw`: the page markdown as text.
  */
 function PagesView({
   ocr,
-  raw = false,
+  mode,
   selected,
   onSelect,
 }: {
   ocr: Active;
-  raw?: boolean;
+  mode: 'blocks' | 'prose' | 'raw';
   selected: Props['selected'];
   onSelect: Props['onSelect'];
 }) {
   const { run, arrivals } = ocr;
   const root = useRef<HTMLDivElement>(null);
+  const { technical } = useSettings();
   // A block chosen on the page: bring its output into view.
   useEffect(() => {
     if (!selected) return;
@@ -248,7 +225,7 @@ function PagesView({
       ?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
   return (
-    <div className="result-pages" ref={root}>
+    <div className={`result-pages ${mode}`} ref={root}>
       {run.order.map((i) => {
         const p = run.pages[i];
         const state = pageState(ocr, i);
@@ -261,23 +238,39 @@ function PagesView({
             data-arrival={p ? arrivals.indexOf(i) : -1}
             aria-label={`Result for page ${i + 1}`}
           >
-            <h3>
-              Page {i + 1}
+            <h3 className="page-divider">
+              <span>Page {i + 1}</span>
               <span className="muted small">
-                {' '}
                 {p
-                  ? `${p.source}${p.vertical ? ' · vertical' : ''} · ${p.lines.length} lines · ${Math.round(p.timings.total_ms ?? 0)} ms`
-                  : state}
+                  ? technical
+                    ? `${p.source}${p.vertical ? ' · vertical' : ''} · ${p.lines.length} lines · ${Math.round(p.timings.total_ms ?? 0)} ms`
+                    : ''
+                  : (STAGE[state] ?? state) + '…'}
               </span>
             </h3>
-            {p && p.source === 'error' && <p className="error">{p.note}</p>}
+            {p && p.source === 'error' && (
+              <p className="error">
+                This page could not be read: {p.note} <ReportLink error={p.note} />
+              </p>
+            )}
             {p && <UnroutedNote p={p} />}
-            {p && raw && p.markdown && (
+            {p && mode === 'raw' && p.markdown && (
               <pre className="md" data-testid={`result-md-${i}`}>
                 {p.markdown}
               </pre>
             )}
-            {p && !raw && <PagePreview p={p} selected={selected} onSelect={onSelect} />}
+            {p && mode === 'prose' && (
+              <div
+                className="preview prose"
+                dangerouslySetInnerHTML={{ __html: renderMarkdown(p.markdown) }}
+              />
+            )}
+            {p && mode === 'blocks' && (
+              <PagePreview p={p} selected={selected} onSelect={onSelect} />
+            )}
+            {p && p.source !== 'error' && !p.markdown && (
+              <p className="muted small">No text found on this page.</p>
+            )}
           </section>
         );
       })}
@@ -293,7 +286,7 @@ function UnroutedNote({ p }: { p: PageResult }) {
   if (!parts.length) return null;
   return (
     <p className="muted small" data-testid={`unrouted-${p.index}`}>
-      Lines read without their script's pack: {parts.join(', ')}.
+      Lines read without their language pack: {parts.join(', ')}.
     </p>
   );
 }
@@ -318,13 +311,13 @@ function PagePreview({
   if (!parts)
     return (
       <div
-        className="preview"
+        className="preview prose"
         data-testid={`result-preview-${p.index}`}
         dangerouslySetInnerHTML={{ __html: whole }}
       />
     );
   return (
-    <div className="preview" data-testid={`result-preview-${p.index}`}>
+    <div className="preview prose" data-testid={`result-preview-${p.index}`}>
       {parts.map((html, k) =>
         html ? (
           <div
@@ -333,8 +326,8 @@ function PagePreview({
               selected?.page === p.index && selected.block === k ? 'pv-block on' : 'pv-block'
             }
             data-block={`${p.index}-${k}`}
-            style={{ borderLeftColor: blockColor(p.blocks[k]!.label) }}
-            title={p.blocks[k]!.label}
+            style={{ '--block': blockColor(p.blocks[k]!.label) } as React.CSSProperties}
+            title={`${p.blocks[k]!.label.replace(/-/g, ' ')}: click to show it on the page`}
             onClick={() => onSelect(p.index, k)}
             dangerouslySetInnerHTML={{ __html: html }}
           />
@@ -344,97 +337,304 @@ function PagePreview({
   );
 }
 
-type WholeKind = 'jsonl' | 'text' | 'html' | 'json' | 'chunks';
+function MarkdownView({ ocr, onSelect }: { ocr: Active; onSelect: Props['onSelect'] }) {
+  const [view, setView] = useState<'prose' | 'raw'>('prose');
+  return (
+    <>
+      <ViewBar>
+        <Segmented
+          label="Markdown view"
+          value={view}
+          onChange={setView}
+          options={[
+            ['prose', 'Rendered'],
+            ['raw', 'Source'],
+          ]}
+        />
+        <span className="spacer" />
+        <CopyButton text={() => documentMarkdown(ocr.run)} />
+        <SaveButton ocr={ocr} kind="md" label=".md" />
+      </ViewBar>
+      <PagesView ocr={ocr} mode={view} selected={null} onSelect={onSelect} />
+    </>
+  );
+}
 
-const WHOLE: Record<WholeKind, { note: string; ext: string; type: string }> = {
-  jsonl: {
-    note: 'Indra JSONL: one object per page, as indra-ocr --format json writes it',
-    ext: 'jsonl',
-    type: 'application/jsonl',
-  },
-  text: {
-    note: 'Plain text: one line per detected line, pages separated by a blank line',
-    ext: 'txt',
-    type: 'text/plain',
-  },
-  html: {
-    note: 'HTML: a standalone document, Datalab-style blocks (the Preview tab shows it rendered)',
-    ext: 'html',
-    type: 'text/html',
-  },
-  json: {
-    note: 'JSON block tree: Datalab/marker blocks with ids, PDF-point boxes and section hierarchy',
-    ext: 'json',
-    type: 'application/json',
-  },
-  chunks: {
-    note: "Chunks: the top-level blocks, flat, as Datalab's chunk output (for RAG)",
-    ext: 'chunks.json',
-    type: 'application/json',
-  },
+function ViewBar({ children }: { children: React.ReactNode }) {
+  return <div className="whole-bar">{children}</div>;
+}
+
+/** Download one export format (the same file the Download menu makes). */
+function SaveButton({
+  ocr,
+  kind,
+  label,
+}: {
+  ocr: Active;
+  kind: 'md' | 'html' | 'json' | 'chunks' | 'jsonl' | 'txt';
+  label: string;
+}) {
+  const doc = useExportDoc(ocr);
+  return (
+    <button
+      className="small-button"
+      disabled={!doc.pages.length}
+      onClick={() => void exportFile(kind, doc, null).then((f) => downloadBlob(f.name, f.blob))}
+    >
+      <DownloadIcon size={15} /> {label}
+    </button>
+  );
+}
+
+function HtmlView({ ocr }: { ocr: Active }) {
+  const doc = useExportDoc(ocr);
+  const [view, setView] = useState<'rendered' | 'source'>('rendered');
+  const html = useMemo(() => documentHtml(doc).trimEnd(), [doc]);
+  return (
+    <>
+      <ViewBar>
+        <Segmented
+          label="HTML view"
+          value={view}
+          onChange={setView}
+          options={[
+            ['rendered', 'Rendered'],
+            ['source', 'Source'],
+          ]}
+        />
+        <span className="spacer" />
+        <CopyButton text={() => html} />
+        <SaveButton ocr={ocr} kind="html" label=".html" />
+      </ViewBar>
+      {view === 'rendered' ? (
+        // OCR text is untrusted: the document renders in a sandbox (no scripts, no same origin).
+        <iframe
+          className="html-frame"
+          title="HTML preview"
+          sandbox=""
+          srcDoc={html}
+          data-testid="result-html-frame"
+        />
+      ) : (
+        <pre className="md code" data-testid="result-html">
+          {html}
+        </pre>
+      )}
+    </>
+  );
+}
+
+type JsonKind = 'jsonl' | 'json' | 'chunks';
+
+const JSON_KINDS: readonly (readonly [JsonKind, string])[] = [
+  ['jsonl', 'Pages'],
+  ['json', 'Blocks'],
+  ['chunks', 'Chunks'],
+];
+
+const JSON_NOTES: Record<JsonKind, string> = {
+  jsonl: 'One object per page: every line with its box and confidence, and the page markdown.',
+  json: 'The document as a tree of blocks (pages, sections, paragraphs, tables), positions in PDF points.',
+  chunks: 'The top-level blocks as a flat list, ready for search or AI tools.',
 };
 
-/** The whole document so far in one format, with copy and download. */
-function WholeDocument({ ocr, kind }: { ocr: Active; kind: WholeKind }) {
+function JsonView({ ocr }: { ocr: Active }) {
   const doc = useExportDoc(ocr);
-  const text = useMemo(() => {
-    switch (kind) {
-      case 'jsonl':
-        return documentJsonl(ocr.run, ocr.info.fileName);
-      case 'text':
-        return documentText(ocr.run);
-      case 'html':
-        return documentHtml(doc).trimEnd();
-      case 'json':
-        return JSON.stringify(documentJson(doc), null, 2);
-      case 'chunks':
-        return JSON.stringify(documentChunks(doc), null, 2);
-    }
-  }, [ocr.run, ocr.info.fileName, doc, kind]);
-  const { note, ext, type } = WHOLE[kind];
-  const name = baseName(ocr.info.fileName);
+  const [kind, setKind] = useState<JsonKind>('jsonl');
+  const [view, setView] = useState<'tree' | 'text'>('tree');
+  const [depth, setDepth] = useState({ open: 2, key: 0 });
+  const value = useMemo(() => jsonValue(kind, ocr, doc), [kind, ocr, doc]);
+  const text = useMemo(() => JSON.stringify(value, null, 2), [value]);
   return (
-    <div className="whole">
-      <div className="whole-bar">
-        <span className="muted small">{note}</span>
+    <>
+      <ViewBar>
+        <Segmented label="JSON format" value={kind} onChange={setKind} options={JSON_KINDS} />
+        <Segmented
+          label="JSON view"
+          value={view}
+          onChange={setView}
+          options={[
+            ['tree', 'Tree'],
+            ['text', 'Text'],
+          ]}
+        />
+        {view === 'tree' && (
+          <>
+            <button
+              className="small-button"
+              onClick={() => setDepth((d) => ({ open: 99, key: d.key + 1 }))}
+            >
+              Expand all
+            </button>
+            <button
+              className="small-button"
+              onClick={() => setDepth((d) => ({ open: 1, key: d.key + 1 }))}
+            >
+              Collapse
+            </button>
+          </>
+        )}
         <span className="spacer" />
         <CopyButton text={() => text} />
-        <button onClick={() => downloadText(`${name}.${ext}`, text + '\n', type)}>
-          Download .{ext}
+        <SaveButton ocr={ocr} kind={kind} label={kind === 'jsonl' ? '.jsonl' : '.json'} />
+      </ViewBar>
+      <p className="muted small">{JSON_NOTES[kind]}</p>
+      {view === 'tree' ? (
+        <JsonTree key={`${kind}-${depth.key}`} value={value} open={depth.open} />
+      ) : (
+        <pre className="md code" data-testid={`result-${kind}`}>
+          {text}
+        </pre>
+      )}
+    </>
+  );
+}
+
+function jsonValue(kind: JsonKind, ocr: Active, doc: ExportDoc): unknown {
+  switch (kind) {
+    case 'jsonl':
+      return documentJsonl(ocr.run, ocr.info.fileName)
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as unknown);
+    case 'json':
+      return documentJson(doc);
+    case 'chunks':
+      return documentChunks(doc);
+  }
+}
+
+/** The whole document as plain text, with copy and download. */
+function WholeDocument({ ocr, kind }: { ocr: Active; kind: 'text' }) {
+  const text = useMemo(() => documentText(ocr.run), [ocr.run]);
+  const name = baseName(ocr.info.fileName);
+  return (
+    <>
+      <ViewBar>
+        <span className="muted small">
+          Plain text, line by line; pages separated by a blank line.
+        </span>
+        <span className="spacer" />
+        <CopyButton text={() => text} />
+        <button
+          className="small-button"
+          onClick={() => downloadText(`${name}.txt`, text + '\n', 'text/plain')}
+        >
+          <DownloadIcon size={15} /> .txt
         </button>
-      </div>
-      <pre className="md" data-testid={`result-${kind}`}>
+      </ViewBar>
+      <pre className="md plain" data-testid={`result-${kind}`}>
         {text}
       </pre>
+    </>
+  );
+}
+
+/** Every table found, rendered, each with its own downloads. */
+function TablesView({ ocr, onSelect }: { ocr: Active; onSelect: Props['onSelect'] }) {
+  const doc = useExportDoc(ocr);
+  const tables = useMemo(() => documentTables(doc.pages), [doc]);
+  const tess = ocr.info.options.engine === 'tesseract';
+  const [busy, setBusy] = useState(false);
+  const all = (kind: 'xlsx' | 'csv') => {
+    setBusy(true);
+    void exportFile(kind, doc, null)
+      .then((f) => downloadBlob(f.name, f.blob))
+      .finally(() => setBusy(false));
+  };
+  if (!tables.length)
+    return (
+      <div className="results-empty" data-testid="no-tables">
+        <TableIcon size={28} />
+        <p className="big">No tables found</p>
+        <p className="muted">
+          {tess
+            ? 'Tesseract reads plain text only. Convert with Indra OCR to find tables.'
+            : ocr.status === 'running'
+              ? 'Tables appear here as pages are read.'
+              : 'No table was found in the pages read.'}
+        </p>
+      </div>
+    );
+  return (
+    <div className="tables-view" data-testid="tables">
+      <ViewBar>
+        <span>
+          <b>{tables.length}</b> table{tables.length > 1 ? 's' : ''} found
+        </span>
+        <span className="spacer" />
+        <button className="small-button primary" disabled={busy} onClick={() => all('xlsx')}>
+          <DownloadIcon size={15} /> All tables in Excel
+        </button>
+        <button className="small-button" disabled={busy} onClick={() => all('csv')}>
+          <DownloadIcon size={15} /> CSV
+        </button>
+      </ViewBar>
+      {tables.map((t, i) => (
+        <TableCard key={`${t.page}-${t.block}`} t={t} i={i} doc={doc} onSelect={onSelect} />
+      ))}
     </div>
   );
 }
 
-/** JSON: Indra's own JSONL or the Datalab block tree. */
-function JsonView({ ocr }: { ocr: Active }) {
-  const [kind, setKind] = useState<'jsonl' | 'json'>('jsonl');
+function TableCard({
+  t,
+  i,
+  doc,
+  onSelect,
+}: {
+  t: DocTable;
+  i: number;
+  doc: ExportDoc;
+  onSelect: Props['onSelect'];
+}) {
+  const save = (kind: 'csv' | 'xlsx') =>
+    void tableFile(t, i, doc, kind).then((f) => downloadBlob(f.name, f.blob));
   return (
-    <>
-      <div className="seg" role="radiogroup" aria-label="JSON format">
-        {(
-          [
-            ['jsonl', 'Indra JSONL'],
-            ['json', 'Datalab block tree'],
-          ] as const
-        ).map(([k, label]) => (
-          <label key={k}>
-            <input
-              type="radio"
-              name="json-format"
-              checked={kind === k}
-              onChange={() => setKind(k)}
-            />{' '}
-            {label}
-          </label>
-        ))}
+    <article className="table-card" data-testid={`table-${i}`}>
+      <header>
+        <div>
+          <b>Table {i + 1}</b>
+          <span className="muted small">
+            {' '}
+            · page {t.page + 1} · {t.rows.length} row{t.rows.length > 1 ? 's' : ''}
+          </span>
+          {t.title && <div className="small">{t.title}</div>}
+        </div>
+        <span className="spacer" />
+        <button className="small-button" onClick={() => onSelect(t.page, t.block)}>
+          Show on page
+        </button>
+        <CopyButton text={() => tableTsv(t)} />
+        <button className="small-button" onClick={() => save('csv')}>
+          CSV
+        </button>
+        <button className="small-button" onClick={() => save('xlsx')}>
+          Excel
+        </button>
+      </header>
+      <div className="table-scroll">
+        <table className="data-table">
+          <tbody>
+            {t.rows.map((r, ri) => (
+              <tr key={ri}>
+                {r.map((c, ci) =>
+                  c.header ? (
+                    <th key={ci} colSpan={c.colspan > 1 ? c.colspan : undefined}>
+                      {c.text}
+                    </th>
+                  ) : (
+                    <td key={ci} colSpan={c.colspan > 1 ? c.colspan : undefined}>
+                      {c.text}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <WholeDocument ocr={ocr} kind={kind} />
-    </>
+    </article>
   );
 }
 
@@ -505,8 +705,8 @@ function TimingsView({ ocr }: { ocr: Active }) {
     <>
       <p className="muted small">
         {info.workers} worker{info.workers > 1 ? 's' : ''} × {info.threads} thread
-        {info.threads > 1 ? 's' : ''} ({info.planSource}) · {info.options.mode} · {info.options.dpi}{' '}
-        dpi
+        {info.threads > 1 ? 's' : ''} ({info.planSource}) · {info.options.engine ?? 'indra'} ·{' '}
+        {info.options.mode} · {info.options.dpi} dpi
         {done.length > 0 &&
           ` · ${Math.round(sum('total_ms') / done.length)} ms per page in a worker`}
       </p>

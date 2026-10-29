@@ -1,12 +1,13 @@
-// Viewer worker: PDFium and ONNX Runtime from the verified runtime packs (served
-// from the packs cache by the service worker, so it works offline). It opens and
+// Viewer worker: PDFium (and ONNX Runtime for the model check, loaded then) from
+// the verified runtime packs (served from the packs cache by the service worker,
+// so it works offline). It opens and
 // renders PDFs for display (pages and thumbnails stay responsive while OCR runs)
 // and proves every installed model loads and runs. OCR itself runs in the
 // page-worker pool (page.worker.ts, runtime/ocr.ts).
 
 import * as Comlink from 'comlink';
 import { Pdfium, PdfiumError, type PdfDocument } from '@ocr-lab/pdfium';
-import { configureOrt, ort, ortThreads, Session } from '@ocr-lab/ort';
+import { configureOrt, ort, Session } from '@ocr-lab/ort';
 import { searchablePdf } from '@ocr-lab/formats/searchable';
 import type {
   ViewerApi,
@@ -24,6 +25,8 @@ import {
 } from '../runtime/pack-files';
 
 let pdfium: Pdfium | null = null;
+/** ONNX Runtime, only for the model check (it needs the Indra runtime pack). */
+let ortReady: Promise<void> | null = null;
 let doc: PdfDocument | null = null;
 
 /** A small input per model, shaped as indra-ocr feeds it, to prove the session runs. */
@@ -55,17 +58,9 @@ function probeFeeds(model: string): Record<string, ort.Tensor> {
 
 const api: ViewerApi = {
   async init(): Promise<EngineInfo> {
-    let t = performance.now();
+    const t = performance.now();
     pdfium ??= await Pdfium.load(await bytes(runtimeUrl(RUNTIME_PDFIUM)));
-    const pdfiumMs = performance.now() - t;
-    t = performance.now();
-    configureOrt({ wasmBinary: await bytes(runtimeUrl(RUNTIME_ORT)), numThreads: 1 });
-    return {
-      pdfiumMs,
-      ortMs: performance.now() - t,
-      ortThreads: ortThreads(),
-      crossOriginIsolated: self.crossOriginIsolated,
-    };
+    return { pdfiumMs: performance.now() - t, crossOriginIsolated: self.crossOriginIsolated };
   },
 
   async open(data: Uint8Array, password?: string): Promise<OpenResult> {
@@ -109,6 +104,9 @@ const api: ViewerApi = {
   },
 
   async checkModels(files: string[]): Promise<ModelCheck[]> {
+    await (ortReady ??= bytes(runtimeUrl(RUNTIME_ORT)).then((wasmBinary) =>
+      configureOrt({ wasmBinary, numThreads: 1 }),
+    ));
     const out: ModelCheck[] = [];
     for (const name of files) {
       const t0 = performance.now();

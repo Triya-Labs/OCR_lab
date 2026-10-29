@@ -6,12 +6,14 @@ import type { EngineState } from '../hooks/useEngine';
 import { updateSettings, useSettings, type Overlays } from '../settings';
 import { PageView } from './PageView';
 import { BLOCK_COLORS } from './blocks';
+import { ReportLink } from './ReportLink';
 
 interface Props {
   file: File | null;
-  onFile: (f: File) => void;
   doc: DocState;
   engine: EngineState;
+  /** Why the viewer is not ready yet (the engine download), or null. */
+  preparing: string | null;
   page: number;
   onPage: (i: number) => void;
   /** The page's OCR result, once it is done. */
@@ -33,17 +35,17 @@ const OVERLAY_LABELS: [keyof Overlays, string][] = [
 ];
 
 const SOURCE: Record<string, string> = {
-  text: 'text layer',
+  text: 'PDF text',
   ocr: 'OCR',
-  hybrid: 'text layer + OCR',
-  error: 'error',
+  hybrid: 'PDF text + OCR',
+  error: 'not read',
 };
 
 export function DocumentPane({
   file,
-  onFile,
   doc,
   engine,
+  preparing,
   page,
   onPage,
   result,
@@ -51,11 +53,10 @@ export function DocumentPane({
   selected,
   onSelect,
 }: Props) {
-  const [over, setOver] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
-  const { overlays } = useSettings();
+  const { overlays, technical } = useSettings();
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -68,10 +69,8 @@ export function DocumentPane({
   if (!file) {
     body = (
       <div className="empty">
-        <p className="big">Drop a PDF here</p>
-        <p className="muted">
-          or use “Open PDF”. Files are processed on this device and never uploaded.
-        </p>
+        <p className="big">Saved conversion</p>
+        <p className="muted">Open the same PDF to see the results on its pages.</p>
       </div>
     );
   } else if (doc.status === 'open') {
@@ -83,26 +82,30 @@ export function DocumentPane({
         sizePt={doc.sizes[page] ?? [612, 792]}
         cssWidth={Math.round(Math.min(width, 1100) * zoom)}
         result={result}
-        overlays={overlays}
+        overlays={
+          technical
+            ? overlays
+            : { blocks: overlays.blocks, labels: false, lines: false, order: false, lowConf: false }
+        }
         selected={selected}
         onSelect={onSelect}
       />
     );
   } else {
-    const status =
-      engine.status === 'unavailable'
-        ? 'Install the offline engine (Make available offline) to view and OCR it.'
-        : engine.status === 'error'
-          ? `Engine error: ${engine.message}`
-          : doc.status === 'error'
-            ? `Cannot open: ${doc.message}`
-            : 'Opening…';
+    const error =
+      engine.status === 'error'
+        ? `The PDF viewer could not start: ${engine.message}`
+        : doc.status === 'error'
+          ? `This PDF cannot be opened: ${doc.message}`
+          : null;
+    const status = error ?? preparing ?? 'Opening…';
     body = (
       <div className="empty">
         <p className="big">{file.name}</p>
-        <p className="muted">
-          {formatBytes(file.size)} · in memory only. {status}
+        <p className={error ? 'error' : 'muted'}>
+          {formatBytes(file.size)} · stays on this device. {status}
         </p>
+        {error && <ReportLink error={error} />}
       </div>
     );
   }
@@ -152,7 +155,7 @@ export function DocumentPane({
             </button>
           </div>
           <div className="overlay-toggles" role="group" aria-label="Overlays">
-            {OVERLAY_LABELS.map(([k, label]) => (
+            {OVERLAY_LABELS.filter(([k]) => technical || k === 'blocks').map(([k, label]) => (
               <label key={k}>
                 <input
                   type="checkbox"
@@ -161,7 +164,7 @@ export function DocumentPane({
                     updateSettings({ overlays: { ...overlays, [k]: e.target.checked } })
                   }
                 />
-                {label}
+                {technical ? label : 'Highlight regions'}
               </label>
             ))}
           </div>
@@ -171,16 +174,16 @@ export function DocumentPane({
             {result
               ? ` · ${SOURCE[result.source] ?? result.source}${
                   result.rotation ? ` · turned ${result.rotation}°` : ''
-                }${result.skew ? ` · straightened ${result.skew}°` : ''} · ${Math.round(
-                  result.timings.total_ms ?? 0,
-                )} ms`
+                }${result.skew ? ` · straightened ${result.skew}°` : ''}${
+                  technical ? ` · ${Math.round(result.timings.total_ms ?? 0)} ms` : ''
+                }`
               : stage
-                ? ` · ${stage}`
+                ? ` · ${stage === 'queued' ? 'waiting' : 'reading…'}`
                 : ''}
           </span>
         </div>
       )}
-      {open && result && result.source !== 'error' && overlays.blocks && (
+      {open && result && result.source !== 'error' && overlays.blocks && technical && (
         <div className="legend muted small">
           {Object.entries(BLOCK_COLORS)
             .filter(([k]) => k !== 'Page-Footer')
@@ -192,24 +195,12 @@ export function DocumentPane({
             ))}
         </div>
       )}
-      {result?.source === 'error' && <p className="error page-error">{result.note}</p>}
-      <div
-        ref={box}
-        className={over ? 'viewer drop-over' : 'viewer'}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          const f = [...e.dataTransfer.files].find(
-            (x) => x.type === 'application/pdf' || x.name.toLowerCase().endsWith('.pdf'),
-          );
-          if (f) onFile(f);
-        }}
-      >
+      {result?.source === 'error' && (
+        <p className="error page-error">
+          This page could not be read: {result.note} <ReportLink error={result.note} />
+        </p>
+      )}
+      <div ref={box} className="viewer">
         {body}
       </div>
     </section>

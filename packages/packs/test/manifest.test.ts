@@ -8,15 +8,37 @@ describe('pack manifest', () => {
     for (const f of packFiles()) {
       expect(f.file.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(f.file.bytes).toBeGreaterThan(0);
-      expect(f.upstreamUrl.startsWith('https://huggingface.co/datalab-to/indra-ocr/resolve/')).toBe(
-        true,
-      );
+      expect(f.path).toBe(`/packs/${f.key}`);
     }
   });
 
-  it('pins upstream to a commit, never a branch or tag', () => {
-    for (const p of PACKS.filter((x) => x.origin === 'r2'))
-      expect(p.upstream).toMatch(/\/resolve\/[0-9a-f]{40}$/);
+  it('has unique file names across packs (one flat .cache/models directory)', () => {
+    const names = packFiles().map((f) => f.file.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('pins every upstream: a Hugging Face commit or an exact npm version', () => {
+    for (const f of packFiles()) {
+      if (f.pack.id.startsWith('indra-'))
+        expect(f.upstreamUrl).toMatch(
+          /^https:\/\/huggingface\.co\/datalab-to\/indra-ocr\/resolve\/[0-9a-f]{40}\/[^/]+$/,
+        );
+      else
+        expect(f.upstreamUrl).toMatch(
+          /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@[^/]+\/)?[^/@]+@\d+\.\d+\.\d+\//,
+        );
+      expect(f.upstreamUrl.endsWith('/' + f.file.name)).toBe(true);
+    }
+  });
+
+  it('has Tesseract data for English plus Hindi, Spanish, French, Arabic and Chinese', () => {
+    const tess = PACKS.filter((p) => p.id.startsWith('tess-'));
+    expect(tess.map((p) => p.id)).toEqual(
+      ['eng', 'hin', 'spa', 'fra', 'ara', 'chi_sim'].map((l) => `tess-${l}@4.0.0`),
+    );
+    // One directory: tesseract.js loads every language from the same langPath.
+    expect(new Set(tess.map((p) => p.prefix))).toEqual(new Set(['tessdata/4.0.0_best_int']));
+    expect(tess.filter((p) => !p.optional).map((p) => p.id)).toEqual(['tess-eng@4.0.0']);
   });
 
   it('resolves keys and rejects unknown ones', () => {

@@ -8,7 +8,7 @@ import { cpus } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildLongDoc, LONG_PAGES } from './long-doc';
-import { controlledBySW, CORE, installPacks, openPdf, ROOT } from './helpers';
+import { controlledBySW, convertButton, expectPages, install, openPdf, ROOT } from './helpers';
 
 test.skip(!process.env.BENCH, 'set BENCH=1 to run the browser benchmark');
 
@@ -31,16 +31,16 @@ test('30-page document under each pool shape', async ({ page }) => {
   test.setTimeout(3_600_000);
   const doc = await buildLongDoc();
   await controlledBySW(page);
-  await installPacks(page, CORE);
+  await install(page);
   const results: Record<string, unknown>[] = [];
   for (const [workers, threads] of SHAPES) {
     await page.goto(`/?workers=${workers}&threads=${threads}`);
     await openPdf(page, doc);
-    await expect(page.getByTestId('doc')).toHaveText('30 pages', { timeout: 30_000 });
+    await expectPages(page, 30);
     const runs: Run[] = [];
     for (let k = 0; k < 3; k++) {
       // the first run also creates the workers and sessions: kept apart as the cold run
-      await page.getByRole('button', { name: 'Run', exact: true }).click();
+      await convertButton(page).click();
       await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
         timeout: 600_000,
       });
