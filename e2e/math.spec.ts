@@ -7,12 +7,15 @@ import { join } from 'node:path';
 import {
   CJK,
   controlledBySW,
-  CORE,
+  convertButton,
+  expectPages,
   FIXTURES,
   goldenFinal,
-  installPacks,
+  install,
+  markdownSource,
   MATH,
   openPdf,
+  openSettings,
   RTL,
   WORLD,
 } from './helpers';
@@ -20,26 +23,27 @@ import {
 test('the Math option reads math lines as LaTeX', async ({ page }) => {
   test.setTimeout(240_000);
   await controlledBySW(page);
-  const math = page.getByLabel('Math', { exact: true });
-  await expect(math).toBeDisabled();
   // The reference config auto-math is indra-ocr's --math download: every script pack and math.
-  await installPacks(page, [...CORE, CJK, RTL, WORLD, MATH]);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page, { packs: [CJK, RTL, WORLD, MATH] });
+  await openPdf(page, join(FIXTURES, 'math.pdf'));
+  await page.getByTestId('options').click();
+  const math = page.getByLabel(/Math formulas as LaTeX/);
   await expect(math).toBeEnabled();
   await math.check();
-  await openPdf(page, join(FIXTURES, 'math.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('1 pages');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expectPages(page, 1);
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 180_000,
   });
-  await page.getByRole('tab', { name: 'Markdown' }).click();
+  await markdownSource(page);
   const want = goldenFinal('math', 'auto-math', 0).markdown!;
   expect(want).toMatch(/\$[^$\n]+\$/);
   await expect(page.getByTestId('result-md-0')).toHaveText(want, { useInnerText: false });
 
   // The diagnostics report describes the run without its content.
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
+  await page.getByText('Advanced', { exact: true }).click();
   await page.getByText('Show the report').click();
   const report = JSON.parse((await page.getByTestId('diagnostics').textContent())!);
   expect(report.lastRun.options.math).toBe(true);

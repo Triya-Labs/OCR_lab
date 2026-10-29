@@ -3,13 +3,25 @@
 // native outputs (Indra JSONL, text, lines).
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
-import { controlledBySW, CORE, FIXTURES, goldenFinal, installPacks, openPdf } from './helpers';
+import {
+  controlledBySW,
+  convertButton,
+  expectPages,
+  FIXTURES,
+  goldenFinal,
+  install,
+  jsonText,
+  openPdf,
+  setMode,
+  showTechnical,
+} from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page);
 });
+
+// Settings → Advanced → Show technical details: every overlay toggle and the Lines tab.
 
 const done = (page: import('@playwright/test').Page) =>
   expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
@@ -20,10 +32,10 @@ test('overlays follow the turned page; blocks and output highlight each other', 
   page,
 }, info) => {
   test.setTimeout(240_000);
-  await page.getByLabel('Mode').selectOption('ocr');
   await openPdf(page, join(FIXTURES, 'scan-rot90.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('1 pages');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expectPages(page, 1);
+  await setMode(page, 'ocr');
+  await convertButton(page).click();
   await done(page);
 
   const golden = goldenFinal('scan-rot90', 'ocr', 0) as unknown as {
@@ -57,7 +69,8 @@ test('overlays follow the turned page; blocks and output highlight each other', 
   await expect(blocks.nth(k1)).not.toHaveClass(/on/);
   await expect(page.locator('.pv-block.on')).toHaveCount(1);
 
-  // Overlay toggles.
+  // Overlay toggles (technical details).
+  await showTechnical(page);
   await page.getByLabel('Reading order').check();
   await expect(overlay.locator('.ov-order circle')).toHaveCount(60);
   await page.getByLabel('Lines', { exact: true }).check();
@@ -78,21 +91,21 @@ test('overlays follow the turned page; blocks and output highlight each other', 
 test('a page range runs only those pages; JSONL and text cover them', async ({ page }) => {
   test.setTimeout(240_000);
   await openPdf(page, join(FIXTURES, 'multipage-mixed.pdf'));
-  await expect(page.getByTestId('doc')).toHaveText('3 pages');
+  await expectPages(page, 3);
+  await page.getByTestId('options').click();
   const pages = page.getByRole('textbox', { name: 'Pages' });
   await pages.fill('4');
-  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+  await expect(convertButton(page)).toBeDisabled();
   await pages.fill('2-3');
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await convertButton(page).click();
   await done(page);
-  await expect(page.getByTestId('run-status')).toContainText('2/2 pages');
+  await expect(page.getByTestId('run-status')).toContainText('2 of 2 pages');
   await expect(page.getByTestId('result-page-0')).toHaveCount(0);
   await expect(page.getByTestId('thumb-state-0')).toHaveCount(0);
   await expect(page.getByTestId('thumb-state-2')).toHaveAttribute('data-page-state', 'done');
 
-  await page.getByRole('tab', { name: 'JSON' }).click();
-  const jsonl = (await page.getByTestId('result-jsonl').textContent())!;
-  const rows = jsonl.split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+  const rows = (await jsonText(page)) as Record<string, unknown>[];
   expect(rows.map((r) => r.page)).toEqual([1, 2]);
   for (const r of rows) {
     const g = goldenFinal('multipage-mixed', 'auto', r.page as number) as unknown as Record<

@@ -1,13 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function controlledBySW(page: Page) {
-  await page.goto('/');
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload();
-  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-}
+import { expect, test } from '@playwright/test';
+import { closeSettings, controlledBySW, openSettings } from './helpers';
 
 test('serves the shell cross-origin isolated (WASM threads possible)', async ({ page }) => {
   const res = await page.goto('/');
@@ -16,7 +8,27 @@ test('serves the shell cross-origin isolated (WASM threads possible)', async ({ 
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   expect(await page.evaluate(() => typeof SharedArrayBuffer)).toBe('function');
   await expect(page.getByText('OCR Lab', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('isolation')).toContainText('cross-origin isolated');
+});
+
+test('the shell: light theme by default, a home link, and a prefilled problem report', async ({
+  page,
+}) => {
+  await page.goto('/');
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+  await expect(page.getByRole('link', { name: /Open Engineering Tools/ }).first()).toHaveAttribute(
+    'href',
+    'https://www.openengtools.com',
+  );
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('link', { name: 'Report a problem' }).click(),
+  ]);
+  const url = new URL(popup.url());
+  expect(url.origin + url.pathname).toBe('https://github.com/shubhs650/OCR_lab/issues/new');
+  const body = url.searchParams.get('body')!;
+  expect(body).toContain('Diagnostics (no document content)');
+  expect(body).toContain('"report": "ocr-lab diagnostics"');
+  await popup.close();
 });
 
 test('exposes the pack manifest and refuses unknown files', async ({ request }) => {
@@ -24,7 +36,13 @@ test('exposes the pack manifest and refuses unknown files', async ({ request }) 
   expect(m.ok()).toBe(true);
   const body = (await m.json()) as { packs: { id: string }[] };
   expect(body.packs.map((p) => p.id)).toContain('indra-core@v1.1');
+  expect(body.packs.map((p) => p.id)).toContain('tess-hin@4.0.0');
   expect((await request.get('/packs/indra/v3.1/not-a-model.onnx')).status()).toBe(404);
+  // Runtimes and Tesseract data come from R2 too, with their types.
+  const wasm = await request.head('/packs/pdfium@2.15.1/pdfium.wasm');
+  expect(wasm.headers()['content-type']).toBe('application/wasm');
+  const js = await request.head('/packs/tesseract@7.0.0/worker.min.js');
+  expect(js.headers()['content-type']).toBe('text/javascript');
 });
 
 test('reloads offline once the service worker is installed', async ({ page, context }) => {
@@ -34,6 +52,9 @@ test('reloads offline once the service worker is installed', async ({ page, cont
   await expect(page.getByText('OCR Lab', { exact: true })).toBeVisible();
   await expect(page.getByTestId('shell')).toHaveText('app shell cached');
   await page.goto('/#/about');
+  await expect(page.getByRole('heading', { name: 'About OCR Lab' })).toBeVisible();
+  // The model license's use restrictions stay on the About page, folded away.
+  await page.getByText('Licence details').click();
   await expect(
     page.getByRole('heading', { name: 'Use restrictions (Attachment A of the model license)' }),
   ).toBeVisible();
@@ -50,41 +71,40 @@ test('accepts a PDF by drag and drop without uploading it', async ({ page }) => 
     d.items.add(new File(['%PDF-1.7 test'], 'paper.pdf', { type: 'application/pdf' }));
     return d;
   });
-  await page.dispatchEvent('.viewer', 'drop', { dataTransfer: dt });
-  await expect(page.getByText('paper.pdf', { exact: true })).toBeVisible();
+  await page.dispatchEvent('[data-testid="dropzone"]', 'drop', { dataTransfer: dt });
+  await expect(page.getByText('paper.pdf', { exact: true }).first()).toBeVisible();
   expect(uploads).toEqual([]);
 });
 
-test.describe('model packs (network: pulls from Hugging Face into local R2)', () => {
-  test.skip(!process.env.E2E_NETWORK, 'set E2E_NETWORK=1 to run');
+test('installs the core pack from R2, verifies it, and serves it offline', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await controlledBySW(page);
+  await openSettings(page);
+  const core = page.getByTestId('starter-indra');
+  await core.getByRole('button', { name: 'Download' }).click();
+  await expect(core.getByText('installed')).toBeVisible({ timeout: 120_000 });
+  await closeSettings(page);
+  await expect(page.getByTestId('offline-ready')).toBeVisible();
 
-  test('installs the core pack, verifies it, and serves it offline', async ({ page, context }) => {
-    await controlledBySW(page);
-    await page.getByRole('button', { name: 'Make available offline' }).click();
-    const core = page.getByTestId('pack-indra-core@v1.1');
-    await core.getByRole('button', { name: 'Download' }).click();
-    await expect(core.getByText('installed')).toBeVisible({ timeout: 90_000 });
-    await page.getByRole('button', { name: 'Close' }).click();
-    // The runtime packs (ONNX Runtime, PDFium) are still missing: not offline-ready yet.
-    await expect(page.getByRole('button', { name: '○ Not offline-ready' })).toBeVisible();
-
-    await context.setOffline(true);
-    await page.reload();
-    const sizes = await page.evaluate(async () => {
-      const out: Record<string, number> = {};
-      for (const f of ['det.onnx', 'rec.onnx', 'script.onnx', 'lm.npz', 'meta.json']) {
-        const r = await fetch(`/packs/indra/v1.1/${f}`);
-        out[f] = (await r.arrayBuffer()).byteLength;
-      }
-      return out;
-    });
-    expect(sizes).toEqual({
-      'det.onnx': 389948,
-      'rec.onnx': 5042161,
-      'script.onnx': 191630,
-      'lm.npz': 15695957,
-      'meta.json': 211869,
-    });
+  await context.setOffline(true);
+  await page.reload();
+  const sizes = await page.evaluate(async () => {
+    const out: Record<string, number> = {};
+    for (const f of ['det.onnx', 'rec.onnx', 'script.onnx', 'lm.npz', 'meta.json']) {
+      const r = await fetch(`/packs/indra/v1.1/${f}`);
+      out[f] = (await r.arrayBuffer()).byteLength;
+    }
+    return out;
+  });
+  expect(sizes).toEqual({
+    'det.onnx': 389948,
+    'rec.onnx': 5042161,
+    'script.onnx': 191630,
+    'lm.npz': 15695957,
+    'meta.json': 211869,
   });
 });
 

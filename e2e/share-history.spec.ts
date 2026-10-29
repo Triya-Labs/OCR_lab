@@ -3,12 +3,21 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { controlledBySW, CORE, FIXTURES, installPacks, openPdf } from './helpers';
+import {
+  closeSettings,
+  controlledBySW,
+  convertButton,
+  expectPages,
+  FIXTURES,
+  install,
+  markdownSource,
+  openPdf,
+  openSettings,
+} from './helpers';
 
 test('a PDF shared to the app opens without reaching the server', async ({ page }) => {
   await controlledBySW(page);
-  await installPacks(page, CORE.slice(0, 2)); // the runtimes open PDFs
-  await page.getByRole('button', { name: 'Close' }).click();
+  await install(page); // the PDF engine opens PDFs
   // Answered by the service worker, or by the server (which would only redirect).
   const answered: string[] = [];
   page.on('response', (r) => {
@@ -39,8 +48,8 @@ test('a PDF shared to the app opens without reaching the server', async ({ page 
       (document.querySelector('form[action="/share"]') as HTMLFormElement).submit(),
     ),
   ]);
-  await expect(page.getByTestId('doc')).toHaveText('3 pages', { timeout: 20_000 });
-  await expect(page.getByText('shared paper.pdf · ', { exact: false })).toBeVisible();
+  await expectPages(page, 3);
+  await expect(page.locator('.file-name')).toHaveText('shared paper.pdf');
   // The share cache is emptied once the page took the file.
   expect(
     await page.evaluate(async () => (await (await caches.open('ocr-lab-share')).keys()).length),
@@ -51,22 +60,23 @@ test('a PDF shared to the app opens without reaching the server', async ({ page 
 test('history is off by default; when on, a run can be shown again', async ({ page }) => {
   test.setTimeout(240_000);
   await controlledBySW(page);
-  await installPacks(page, CORE);
-  const historyOn = page.getByLabel(/Keep finished runs in this browser/);
+  await install(page);
+  await openSettings(page);
+  const historyOn = page.getByLabel(/Remember my recent conversions/);
   await expect(historyOn).not.toBeChecked();
   await historyOn.check();
-  await page.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(page);
 
   await openPdf(page, join(FIXTURES, 'hybrid-image-text.pdf'));
-  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await convertButton(page).click();
   await expect(page.getByTestId('ocr-status')).toHaveAttribute('data-status', 'done', {
     timeout: 120_000,
   });
-  await page.getByRole('tab', { name: 'Markdown' }).click();
+  await markdownSource(page);
   const md = await page.getByTestId('result-md-0').textContent();
 
   await page.reload();
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   const list = page.getByTestId('history');
   await expect(list.getByText('hybrid-image-text.pdf')).toBeVisible();
   // Results only: no PDF bytes in the stored record.
@@ -84,14 +94,16 @@ test('history is off by default; when on, a run can be shown again', async ({ pa
   expect(stored).not.toContain('"bytes"');
 
   await list.getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByText('Showing a saved run of “hybrid-image-text.pdf”')).toBeVisible();
-  await page.getByRole('tab', { name: 'Markdown' }).click();
+  await expect(
+    page.getByText('Showing a saved conversion of “hybrid-image-text.pdf”'),
+  ).toBeVisible();
+  await markdownSource(page);
   await expect(page.getByTestId('result-md-0')).toHaveText(md!, { useInnerText: false });
   // Opening that PDF draws the saved run on its page.
   await openPdf(page, join(FIXTURES, 'hybrid-image-text.pdf'));
   await expect(page.getByTestId('page-overlay')).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Clear history' }).click();
   await expect(list).toHaveCount(0);
 });
