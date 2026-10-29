@@ -15,10 +15,11 @@ export function PoolSettings() {
   const mb = plan.workers * WORKER_MB;
   return (
     <section aria-label="Performance">
-      <h3>Performance</h3>
+      <h4>Speed</h4>
       <p className="muted small">
-        Pages are read in parallel, one page per worker. The default is one single-threaded worker
-        per core ({nav.hardwareConcurrency ?? 1} cores
+        Pages are read in parallel, one page per worker. Lower the number of workers if the browser
+        runs out of memory on large documents. The default is one single-threaded worker per core (
+        {nav.hardwareConcurrency ?? 1} cores
         {nav.deviceMemory ? `, ${nav.deviceMemory} GB memory reported` : ''}): the fastest shape we
         measured. Each worker needs up to about {WORKER_MB} MB.
       </p>

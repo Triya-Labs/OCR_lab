@@ -1,4 +1,4 @@
-// The Export menu's formats (docs/indra-pwa/03-output-formats.md). Text formats
+// The Download menu's formats (docs/indra-pwa/03-output-formats.md). Text formats
 // come from @ocr-lab/formats directly; DOCX, XLSX, CSV and ZIP load their chunk
 // on first use ('@ocr-lab/formats/office', precached by the service worker, so
 // it works offline); the searchable PDF is made by the viewer worker, which has
@@ -7,11 +7,14 @@
 import { pageJson, pageText } from '@ocr-lab/engine-api';
 import {
   baseName,
+  csv,
   datalabMarkdown,
   documentChunks,
   documentHtml,
   documentJson,
   documentTables,
+  tableGrid,
+  type DocTable,
   type ExportDoc,
 } from '@ocr-lab/formats';
 import { needsLayer } from '@ocr-lab/formats/searchable';
@@ -31,26 +34,89 @@ export type ExportKind =
   | 'pdf'
   | 'zip';
 
+export type ExportGroup = 'Documents' | 'Tables' | 'Data' | 'All';
+
 export interface ExportItem {
   kind: ExportKind;
+  group: ExportGroup;
   label: string;
+  /** Short name for the Download button ("Download Word"). */
+  short: string;
   hint: string;
 }
 
 export const EXPORTS: ExportItem[] = [
-  { kind: 'md', label: 'Markdown', hint: '.md, as indra-ocr writes it' },
-  { kind: 'md-paged', label: 'Markdown, paginated', hint: '.md with Datalab page delimiters' },
-  { kind: 'html', label: 'HTML', hint: '.html, Datalab-style blocks' },
-  { kind: 'json', label: 'JSON block tree', hint: '.json, Datalab/marker blocks in PDF points' },
-  { kind: 'chunks', label: 'Chunks', hint: '.json, flat blocks for RAG' },
-  { kind: 'jsonl', label: 'Indra JSONL', hint: '.jsonl, as indra-ocr --format json writes it' },
-  { kind: 'txt', label: 'Plain text', hint: '.txt, one line per detected line' },
-  { kind: 'docx', label: 'Word', hint: '.docx: headings, paragraphs, lists, tables' },
-  { kind: 'xlsx', label: 'Tables as Excel', hint: '.xlsx, one sheet per table' },
-  { kind: 'csv', label: 'Tables as CSV', hint: '.csv per table (zipped when several)' },
-  { kind: 'pdf', label: 'Searchable PDF', hint: '.pdf with invisible text on OCR pages' },
-  { kind: 'zip', label: 'Everything', hint: '.zip of every format' },
+  {
+    kind: 'docx',
+    group: 'Documents',
+    label: 'Word document',
+    short: 'Word',
+    hint: '.docx with headings, paragraphs, lists and tables',
+  },
+  {
+    kind: 'pdf',
+    group: 'Documents',
+    label: 'Searchable PDF',
+    short: 'PDF',
+    hint: '.pdf: the same pages, with text you can select, copy and search',
+  },
+  { kind: 'md', group: 'Documents', label: 'Markdown', short: 'Markdown', hint: '.md' },
+  {
+    kind: 'md-paged',
+    group: 'Documents',
+    label: 'Markdown with page breaks',
+    short: 'Markdown',
+    hint: '.md, a separator between pages',
+  },
+  { kind: 'html', group: 'Documents', label: 'Web page', short: 'HTML', hint: '.html' },
+  {
+    kind: 'txt',
+    group: 'Documents',
+    label: 'Plain text',
+    short: 'text',
+    hint: '.txt, line by line',
+  },
+  {
+    kind: 'xlsx',
+    group: 'Tables',
+    label: 'Excel',
+    short: 'Excel',
+    hint: '.xlsx, one sheet per table',
+  },
+  {
+    kind: 'csv',
+    group: 'Tables',
+    label: 'CSV',
+    short: 'CSV',
+    hint: '.csv, zipped when there are several tables',
+  },
+  {
+    kind: 'json',
+    group: 'Data',
+    label: 'JSON blocks',
+    short: 'JSON',
+    hint: '.json: blocks with types, positions and sections',
+  },
+  {
+    kind: 'chunks',
+    group: 'Data',
+    label: 'JSON chunks',
+    short: 'chunks',
+    hint: '.json: flat blocks, for search and AI tools',
+  },
+  {
+    kind: 'jsonl',
+    group: 'Data',
+    label: 'JSON lines, per page',
+    short: 'JSONL',
+    hint: '.jsonl: every line with its box and confidence',
+  },
+  { kind: 'zip', group: 'All', label: 'Everything', short: 'all', hint: '.zip of every format' },
 ];
+
+/** Every page was read from the PDF's own text: the PDF is already searchable. */
+export const alreadySearchable = (doc: ExportDoc) =>
+  doc.pages.length > 0 && !doc.pages.some(needsLayer);
 
 /** The open PDF a run was made from (the searchable PDF needs it). */
 export interface PdfSource {
@@ -67,11 +133,7 @@ export function unavailable(
   if (!doc.pages.length) return 'No page is read yet';
   if ((kind === 'csv' || kind === 'xlsx') && !documentTables(doc.pages).length)
     return 'No tables in the pages read';
-  if (kind === 'pdf') {
-    if (!pdf) return 'Open the PDF this run was made from';
-    if (!doc.pages.some(needsLayer))
-      return 'Every page was read from its text layer: the PDF is already searchable';
-  }
+  if (kind === 'pdf' && !pdf) return 'Open the PDF this was made from';
   return null;
 }
 
@@ -133,8 +195,14 @@ export async function exportFile(
         blob: text(doc.pages.map(pageText).join('\n\n') + '\n', 'text/plain'),
       };
     case 'pdf': {
-      const out = await searchable(doc, pdf);
-      if (!out) throw new Error(unavailable('pdf', doc, pdf) ?? 'nothing to add');
+      if (!pdf) throw new Error(unavailable('pdf', doc, pdf)!);
+      // Every page had its own text: the PDF is searchable as it is.
+      if (alreadySearchable(doc))
+        return {
+          name: `${name}.pdf`,
+          blob: new Blob([pdf.file], { type: 'application/pdf' }),
+        };
+      const out = (await searchable(doc, pdf))!;
       return { name: `${name}.searchable.pdf`, blob: binary(out, 'application/pdf') };
     }
   }
@@ -160,3 +228,23 @@ export async function exportFile(
       };
   }
 }
+
+/** One table as its own file (Tables tab). */
+export async function tableFile(
+  t: DocTable,
+  i: number,
+  doc: ExportDoc,
+  kind: 'csv' | 'xlsx',
+): Promise<ExportFile> {
+  const name = `${baseName(doc.file)}.table-${i + 1}-page-${t.page + 1}`;
+  if (kind === 'csv')
+    return { name: `${name}.csv`, blob: text(csv(tableGrid(t).grid), 'text/csv') };
+  const office = await import('@ocr-lab/formats/office');
+  return { name: `${name}.xlsx`, blob: binary(office.tablesXlsxOf([t])!, XLSX) };
+}
+
+/** A table as tab-separated text: pastes into a spreadsheet as cells. */
+export const tableTsv = (t: DocTable) =>
+  tableGrid(t)
+    .grid.map((r) => r.map((c) => c.replace(/[\t\r\n]+/g, ' ')).join('\t'))
+    .join('\n');

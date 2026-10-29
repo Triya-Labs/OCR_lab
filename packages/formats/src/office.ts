@@ -117,7 +117,11 @@ const XLSX_STYLES =
  * merged, numbers as numbers). Null when the document has no table.
  */
 export function tablesXlsx(doc: ExportDoc, opts: ZipOptions = {}): Uint8Array | null {
-  const tables = documentTables(doc.pages);
+  return tablesXlsxOf(documentTables(doc.pages), opts);
+}
+
+/** These tables as one XLSX workbook, a sheet per table; null when there is none. */
+export function tablesXlsxOf(tables: DocTable[], opts: ZipOptions = {}): Uint8Array | null {
   if (!tables.length) return null;
   const sheets = tables.map((t, i) => ({
     name: `Table ${i + 1} (p${t.page + 1})`,

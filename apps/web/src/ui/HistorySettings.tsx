@@ -28,14 +28,13 @@ export function HistorySettings({ onShow }: { onShow: (rec: HistoryRecord) => vo
   }, [refresh]);
   return (
     <section aria-label="History">
-      <h3>History</h3>
       <label className="check">
         <input
           type="checkbox"
           checked={history}
           onChange={(e) => updateSettings({ history: e.target.checked })}
         />
-        Keep finished runs in this browser (results only: the PDF itself is never stored)
+        Remember my recent conversions in this browser (the results only, never the PDF)
       </label>
       {error && <p className="error">History is unavailable: {error}</p>}
       {entries && entries.length > 0 && (
@@ -60,11 +59,13 @@ export function HistorySettings({ onShow }: { onShow: (rec: HistoryRecord) => vo
               </li>
             ))}
           </ul>
-          <button onClick={() => void clearRuns().then(refresh)}>Clear history</button>
+          <button className="small-button" onClick={() => void clearRuns().then(refresh)}>
+            Clear history
+          </button>
         </>
       )}
       {entries && entries.length === 0 && history && (
-        <p className="muted small">No runs saved yet.</p>
+        <p className="muted small">No conversions saved yet.</p>
       )}
     </section>
   );

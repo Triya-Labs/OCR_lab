@@ -4,7 +4,7 @@ import { devicePlan, getPool, type PlanSource } from '../runtime/ocr';
 import { getSettings } from '../settings';
 import { saveRun, type HistoryRecord } from '../history';
 import { INDRA_ENGINE_ID } from '../runtime/indra-engine';
-import { TESSERACT_ENGINE_ID } from '../runtime/tesseract-engine';
+import { tesseractEngineId } from '../runtime/tesseract-engine';
 
 export type OcrRun = DocumentResult & { order: number[] };
 
@@ -74,7 +74,8 @@ export function useOcr() {
       const info: RunInfo = {
         fileName: file.name,
         fileSize: file.size,
-        engine: options.engine === 'tesseract' ? TESSERACT_ENGINE_ID : INDRA_ENGINE_ID,
+        engine:
+          options.engine === 'tesseract' ? tesseractEngineId(options.languages) : INDRA_ENGINE_ID,
         options,
         workers: Math.min(plan.workers, order.length),
         threads: plan.threadsPerWorker,
