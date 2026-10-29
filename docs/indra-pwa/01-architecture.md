@@ -20,7 +20,7 @@ numbers behind the decisions below.
 | A3 | Pipeline glue | **Hand-port `indra_ocr` to TypeScript**, module by module, with golden-fixture parity tests against the pinned Python package | Pyodide running the real package (numpy + opencv ≈ 30 MB extra, slow cold start, still needs a JS bridge to ORT-web and pdfium, since `pypdfium2` and `onnxruntime` don't run in Pyodide). opencv.js (8–10 MB for 4 functions) |
 | A4 | Concurrency | **Worker pool**: each page worker owns its own PDFium + ORT sessions and processes one page per task. Pool size and threads per worker are configurable | Main-thread inference (freezes the UI). One worker with N ORT threads only (lower throughput; needs cross-origin isolation) |
 | A5 | Offline | **Service worker**: app shell precached at install; engine/model **packs** downloaded on demand into Cache Storage, verified by sha256 | Precaching everything (forces a ~14–60 MB first load). localStorage/IndexedDB blobs for models (no streaming, awkward for ORT) |
-| A6 | Hosting | **One Cloudflare Worker with static assets** (app shell) **+ R2 binding** serving `/packs/*` on the **same origin**, R2 filled by pull-through from the pinned upstream, deployed by Workers Builds | Pages + R2 public bucket on another domain (cross-origin isolation then needs CORP/CORS on R2; harder to set cache headers). jsep wasm is 27 MB, over the 25 MiB static-asset limit, so it must come from R2 anyway |
+| A6 | Hosting | **One Cloudflare Worker with static assets** (app shell) **+ R2 binding** serving `/packs/*` on the **same origin**, R2 seeded once by `pnpm r2:seed` from the pinned upstreams (S12; until S11 it filled itself by pull-through), deployed by Workers Builds | Pages + R2 public bucket on another domain (cross-origin isolation then needs CORP/CORS on R2; harder to set cache headers). jsep wasm is 27 MB, over the 25 MiB static-asset limit, so it must come from R2 anyway |
 | A7 | Internal data model | **Indra `Page` (lines, blocks, markdown, source, rotation, skew, timings) per page**, wrapped in a `DocumentResult`; every export is a pure function of that | Exporters reading model outputs directly (couples formats to one engine) |
 | A8 | Lab extensibility | An **`OcrEngine` interface**; Indra is the first adapter. Results normalize to the same schema | Indra-specific UI |
 | A9 | UI stack | **Vite + React + TypeScript**, Comlink for worker RPC, vite-plugin-pwa (injectManifest) | Heavier frameworks; no SSR needed |
@@ -83,7 +83,7 @@ OCR_lab/
 │  ├─ ort/                       # session factory, env config, tensor helpers
 │  ├─ packs/                     # pack manifest (pinned files + sha256), browser installer (shared by app, SW, edge)
 │  └─ formats/                   # exporters: md, html, json (datalab-style), indra-jsonl, chunks, txt, searchable-pdf, docx, csv
-├─ edge/                         # Cloudflare Worker: /packs/* from R2 (pull-through) + security headers
+├─ edge/                         # Cloudflare Worker: /packs/* from R2 (seeded) + security headers
 ├─ wrangler.jsonc                # at the root so Workers Builds needs no extra settings
 ├─ tools/
 │  ├─ reference/                 # Python: pinned indra-ocr, golden-fixture generator, scorer
@@ -213,14 +213,17 @@ A **pack** is a versioned, immutable set of files with a manifest:
 
 - **App shell** (HTML/JS/CSS/icons, ≈ 0.5 MB including the engine worker) is
   precached by the service worker at install, so the UI loads offline.
-- **Runtime packs** (ONNX Runtime and PDFium WASM, 18.9 MB) are static assets
-  under `/runtime/<pkg>@<version>/`, emitted from `node_modules` at build time.
-  **Model packs** come from R2 under `/packs/`. Both kinds go through the same
-  verified installer and the same cache. Each runtime is handed its verified
+- **Runtime packs** (ONNX Runtime and PDFium WASM, Tesseract's worker and core)
+  and **model packs** (Indra models, Tesseract language data) all come from R2
+  under `/packs/` (S12; until S11 the runtimes were static assets under
+  `/runtime/`, and `migratePacks` moves cached copies to the new paths). All go
+  through the same verified installer and the same cache. Each runtime is handed its verified
   bytes directly (`env.wasm.wasmBinary`, `init({ wasmBinary })`), so no runtime
   ever resolves a URL itself.
-- **"Make available offline"** (a first-run prompt, plus settings) downloads the
-  required packs with a progress bar. Each file is streamed, its sha256
+- **The starter set** of the chosen engine (Indra: PDFium, ONNX Runtime, core;
+  Tesseract: PDFium, Tesseract, English) downloads by itself when the first PDF
+  is opened (S12; before, a "Make available offline" prompt), with one progress
+  bar; languages are optional packs in Settings and in the toolbar. Each file is streamed, its sha256
   verified, then `cache.put()` into `packs-v1`. Pack paths contain the version,
   so files are immutable and need no revalidation.
 - The SW routes `/packs/**` **cache-first**. A cache miss goes to the network
@@ -254,9 +257,9 @@ wrangler.jsonc (repo root; one Worker "ocr-lab", deployed by Cloudflare Workers 
     POST /share (no service worker yet) → 303 /?share=unavailable, body never read
                                     (the service worker answers the share target in the browser)
     GET|HEAD /packs/manifest.json → manifest from packages/packs (Cache-Control: no-cache)
-    GET|HEAD /packs/<key>         → R2 (Range, If-None-Match); on a miss, pull through from the
-                                    pinned upstream (HF commit URL), with R2 verifying the sha256
-                                    on write; Cache-Control: public, max-age=31536000, immutable
+    GET|HEAD /packs/<key>         → R2 (Range, If-None-Match); Cache-Control: public,
+                                    max-age=31536000, immutable. A manifest file missing from R2
+                                    is a 404: the Worker never fetches from Hugging Face or npm
     any key not in the manifest   → 404 (the Worker is never an open proxy)
   headers on every response:
     Cross-Origin-Opener-Policy: same-origin
@@ -267,40 +270,47 @@ wrangler.jsonc (repo root; one Worker "ocr-lab", deployed by Cloudflare Workers 
 
 - Packs are on the same origin as the app, so cross-origin isolation works
   without CORS/CORP setup on R2, and the SW can cache them freely.
-- **R2 fills itself** (pull-through), so no upload step or upload credentials
-  are needed. Integrity is checked twice: R2 verifies the sha256 when it
-  stores a file, and the browser installer verifies it again before caching.
+- **R2 is seeded once** with `pnpm r2:seed` (tools/r2-seed.mjs): every manifest
+  file is fetched from its pinned upstream (the Hugging Face commit, or an exact
+  npm version on jsDelivr), its sha256 checked, then uploaded with wrangler. At
+  runtime nothing depends on Hugging Face or npm. The browser installer verifies
+  every sha256 again before caching.
 - Deploys: **Cloudflare Workers Builds** (the account's GitHub integration)
   runs `pnpm run build` then `npx wrangler deploy` on `main`, and
   `npx wrangler versions upload` (a preview URL) on other branches. GitHub
   Actions only runs the test suite, with no Cloudflare secrets.
 - Cost: R2 egress is free; storage is about 40 MB per model version.
 
-## 8. UI (Datalab playground-like)
+## 8. UI (S12: a converter for everyone)
+
+Light by default (dark or "match my device" in Settings). The flow is
+**Open → Convert → Download**; see [07-product.md](07-product.md).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ Indra OCR Lab   [Open PDF]  mode:auto▾  dpi:200  ☐math ☐CJK ☐headers/footers │
-│                 pages: all▾   [Run]  ●offline-ready 14.2 MB    [Export ▾]     │
+│ ⌂ Open Engineering Tools │ OCR Lab        Report a problem · About · Settings │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ 📄 paper.pdf 12 pages ✕ [Open] [Indra OCR|Tesseract] [Languages] [Options]   │
+│                      [▶ Convert again] [Searchable PDF] [⬇ Download Word ▾]  │
 ├────────┬───────────────────────────────────────┬─────────────────────────────┤
-│ thumbs │  page viewer (PDFium render)          │ tabs: Preview | Markdown |  │
-│  p1 ✓  │  overlays: ☑blocks ☑labels ☐lines     │ HTML | JSON | Chunks | Text │
-│  p2 ⟳  │           ☐reading order ☐confidence  │ | Lines | Timings           │
-│  p3 …  │  click block ⇄ highlight in output    │  rendered markdown / code   │
-│        │  page badge: source=text, 212 ms      │  with copy + download       │
+│ thumbs │  page viewer (PDFium render)          │ Document | Tables 3 |       │
+│  p1 ✓  │  ☑ highlight regions                  │ Markdown | HTML | JSON |    │
+│  p2 ⟳  │  click a region ⇄ its output          │ Text  (+ Lines, Timings in  │
+│  p3 …  │                                       │  technical mode)            │
 ├────────┴───────────────────────────────────────┴─────────────────────────────┤
-│ status: 3/12 pages · 2.1 pages/s · workers 3×1 thread · wasm · ETA 4 s         │
+│ 🔒 Your files stay on this device · 3 of 12 pages · about 20 s left         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
+- With no PDF open, a landing page: drop zone, engine choice, what the first
+  conversion downloads, features.
 - Results stream in page by page. The UI never waits for the whole document.
-- Block colours and labels follow Indra's viewer (Text, Section-Header,
-  List-Group, Table, Caption, Footnote, Page-Header/Footer, TOC, Form).
-- A **Lab** route shows the benchmark runner (per-stage timings, pages/s,
-  device info, EP, pool config), history across runs, and later a side-by-side
-  engine comparison.
-- An **About / Licenses** page carries the OpenRAIL-M notice, the use
-  restrictions, and credit and a link to Datalab, as the model license requires.
+- Block colours follow Indra's viewer; labels, lines, reading order and
+  confidence overlays are in technical mode (Settings → Advanced).
+- On narrow screens one pane shows at a time (Page | Result).
+- The **About** page explains the tool in plain words; the OpenRAIL-M notice,
+  the use restrictions word for word, and the credit and link to Datalab, as
+  the model license requires, are under "Licence details".
 
 ## 9. Output formats
 
