@@ -31,6 +31,22 @@ test('the shell: light theme by default, a home link, and a prefilled problem re
   await popup.close();
 });
 
+test('Settings is a modal dialog: focus moves in, Escape closes it and focus returns', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const opener = page.getByRole('button', { name: 'Settings' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  for (let i = 0; i < 60; i++) await page.keyboard.press('Tab');
+  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
 test('exposes the pack manifest and refuses unknown files', async ({ request }) => {
   const m = await request.get('/packs/manifest.json');
   expect(m.ok()).toBe(true);

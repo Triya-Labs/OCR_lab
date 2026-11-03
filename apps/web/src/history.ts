@@ -13,6 +13,10 @@ import { INDRA_LEGACY_ENGINE_ID } from './runtime/indra-engine';
 
 const DB = 'ocr-lab-history';
 const STORE = 'runs';
+/** The list's summaries, by the same id: listing never loads the page results. */
+const ENTRIES = 'entries';
+/** Runs kept; saving another drops the oldest. */
+export const MAX_RUNS = 30;
 
 export interface HistoryEntry {
   id: number;
@@ -29,12 +33,36 @@ export interface HistoryRecord extends HistoryEntry {
   run: OcrRun;
 }
 
+const summary = ({ id, savedAt, fileName, fileSize, status, pages, ms }: HistoryRecord) => ({
+  id,
+  savedAt,
+  fileName,
+  fileSize,
+  status,
+  pages,
+  ms,
+});
+
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => {
-      const s = req.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
-      s.createIndex('savedAt', 'savedAt');
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = (e) => {
+      const db = req.result;
+      if (e.oldVersion < 1) {
+        const s = db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
+        s.createIndex('savedAt', 'savedAt');
+      }
+      if (e.oldVersion < 2) {
+        // v2: summaries in their own store, filled from the runs saved so far.
+        const entries = db.createObjectStore(ENTRIES, { keyPath: 'id' });
+        const cur = req.transaction!.objectStore(STORE).openCursor();
+        cur.onsuccess = () => {
+          const c = cur.result;
+          if (!c) return;
+          entries.put(summary(c.value as HistoryRecord));
+          c.continue();
+        };
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB unavailable'));
@@ -43,13 +71,13 @@ function open(): Promise<IDBDatabase> {
 
 async function tx<T>(
   mode: IDBTransactionMode,
-  body: (s: IDBObjectStore) => IDBRequest<T>,
+  body: (s: IDBObjectStore, entries: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
   const db = await open();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const t = db.transaction(STORE, mode);
-      const req = body(t.objectStore(STORE));
+      const t = db.transaction([STORE, ENTRIES], mode);
+      const req = body(t.objectStore(STORE), t.objectStore(ENTRIES));
       t.oncomplete = () => resolve(req.result);
       t.onerror = t.onabort = () => reject(t.error ?? new Error('history transaction failed'));
     });
@@ -58,7 +86,10 @@ async function tx<T>(
   }
 }
 
-/** Save a finished run; returns its id. */
+/**
+ * Save a finished run; returns its id. The oldest runs beyond MAX_RUNS go; when
+ * the browser's storage is full, older runs go until it fits (or none are left).
+ */
 export async function saveRun(
   file: { name: string; size: number },
   info: RunInfo,
@@ -75,23 +106,34 @@ export async function saveRun(
     info,
     run: { ...run, pages: run.pages.map((p: PageResult | null) => p) },
   };
-  return (await tx('readwrite', (s) => s.add(rec))) as number;
+  const add = () =>
+    tx('readwrite', (s, entries) => {
+      const req = s.add(rec);
+      req.onsuccess = () => entries.put(summary({ ...rec, id: req.result as number }));
+      return req;
+    }) as Promise<number>;
+  let id: number;
+  for (;;) {
+    try {
+      id = await add();
+      break;
+    } catch (e) {
+      if ((e as DOMException | null)?.name !== 'QuotaExceededError') throw e;
+      const old = await listRuns();
+      if (!old.length) throw e;
+      // Storage is full: drop the older half (at least one) and try again.
+      for (const r of old.slice(Math.floor(old.length / 2))) await deleteRun(r.id);
+    }
+  }
+  const all = await listRuns();
+  for (const r of all.slice(MAX_RUNS)) await deleteRun(r.id);
+  return id;
 }
 
 /** Saved runs, newest first (summaries only). */
 export async function listRuns(): Promise<HistoryEntry[]> {
-  const all = await tx('readonly', (s) => s.getAll() as IDBRequest<HistoryRecord[]>);
-  return all
-    .map(({ id, savedAt, fileName, fileSize, status, pages, ms }) => ({
-      id,
-      savedAt,
-      fileName,
-      fileSize,
-      status,
-      pages,
-      ms,
-    }))
-    .sort((a, b) => b.savedAt - a.savedAt);
+  const all = await tx('readonly', (_, e) => e.getAll() as IDBRequest<HistoryEntry[]>);
+  return all.sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export async function getRun(id: number): Promise<HistoryRecord | undefined> {
@@ -132,9 +174,15 @@ export function migrateRecord(rec: HistoryRecord): HistoryRecord {
 }
 
 export async function deleteRun(id: number): Promise<void> {
-  await tx('readwrite', (s) => s.delete(id));
+  await tx('readwrite', (s, entries) => {
+    entries.delete(id);
+    return s.delete(id);
+  });
 }
 
 export async function clearRuns(): Promise<void> {
-  await tx('readwrite', (s) => s.clear());
+  await tx('readwrite', (s, entries) => {
+    entries.clear();
+    return s.clear();
+  });
 }

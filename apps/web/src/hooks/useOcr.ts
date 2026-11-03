@@ -49,6 +49,8 @@ const emptyRun = (pageCount: number, order: number[]): OcrRun => ({
 
 /** Fired on window when a run was saved to the history. */
 export const HISTORY_SAVED = 'ocr-lab:history-saved';
+/** Fired on window when a run could not be saved (a CustomEvent with the message). */
+export const HISTORY_FAILED = 'ocr-lab:history-failed';
 
 /** Runs a document through the page-worker pool, streaming page results into state. */
 export function useOcr() {
@@ -126,7 +128,9 @@ export function useOcr() {
         if (getSettings().history && result.done > 0)
           void saveRun(file, info, result, status)
             .then(() => dispatchEvent(new Event(HISTORY_SAVED)))
-            .catch(() => undefined);
+            .catch((e: unknown) =>
+              dispatchEvent(new CustomEvent(HISTORY_FAILED, { detail: String(e) })),
+            );
         // For the lab's browser benchmark (e2e/bench.spec.ts): the last run's results.
         (globalThis as { __ocrLastRun?: OcrRun }).__ocrLastRun = result;
       } catch (e) {

@@ -29,7 +29,7 @@ export function PageList({
         <p className="muted">No document</p>
       ) : (
         <ol className="thumbs">
-          {doc.sizes.slice(0, MAX_THUMBS).map(([w], i) => (
+          {doc.sizes.slice(0, MAX_THUMBS).map(([w, h], i) => (
             <li key={i}>
               <button
                 className={i === page ? 'thumb active' : 'thumb'}
@@ -41,6 +41,9 @@ export function PageList({
                   scale={(THUMB_W * devicePixelRatio) / w}
                   docKey={docKey}
                   label={`Page ${i + 1} thumbnail`}
+                  lazy
+                  // Sized before it is drawn, so only the thumbnails in view render.
+                  style={{ width: THUMB_W, maxWidth: '100%', aspectRatio: `${w} / ${h}` }}
                 />
                 <span>
                   {i + 1}

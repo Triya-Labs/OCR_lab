@@ -302,7 +302,11 @@ export function assembleHtml(b: JsonBlock, blockIds = false): string {
   let html = b.html;
   if (b.children && b.block_type !== 'Line')
     for (const c of b.children)
-      if (c.block_type !== 'Line') html = html.replace(ref(c.id), assembleHtml(c, blockIds));
+      if (c.block_type !== 'Line') {
+        // A function, so `$` sequences in OCR text are not replacement patterns.
+        const inner = assembleHtml(c, blockIds);
+        html = html.replace(ref(c.id), () => inner);
+      }
   if (blockIds && html) html = html.replace(/^<([a-z0-9]+)/, `<$1 data-block-id="${b.id}"`);
   return html;
 }

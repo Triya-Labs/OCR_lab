@@ -9,6 +9,7 @@ import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
 import { useStarter } from './hooks/useStarter';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
+import { markUpdatingHere, useReplacedShell } from './hooks/useReplacedShell';
 import { devicePlan } from './runtime/ocr';
 import { DEFAULT_UI_OPTIONS, isPdf, PDF_ACCEPT, runScripts, type UiOptions } from './options';
 import { INDRA_MATH, installedScripts } from './scripts';
@@ -55,6 +56,7 @@ export function App() {
   useTheme(settings.theme);
   const sw = useRegisterSW({ immediate: true });
   const [needRefresh] = sw.needRefresh;
+  const replaced = useReplacedShell();
   const [file, setFile] = useState<File | null>(null);
   const [page, setPage] = useState(0);
   const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
@@ -230,11 +232,25 @@ export function App() {
           }}
         />
         <Header offlineReady={offlineReady} onSettings={() => setSettingsOpen(true)} />
-        {needRefresh && (
-          <div className="banner" role="status">
-            A new version of OCR Lab is ready.
-            <button onClick={() => void sw.updateServiceWorker(true)}>Reload</button>
+        {replaced ? (
+          <div className="banner warn" role="alert" data-testid="replaced-shell">
+            OCR Lab was updated in another window. Reload this window to keep using it.
+            <button onClick={() => location.reload()}>Reload</button>
           </div>
+        ) : (
+          needRefresh && (
+            <div className="banner" role="status">
+              A new version of OCR Lab is ready.
+              <button
+                onClick={() => {
+                  markUpdatingHere();
+                  void sw.updateServiceWorker(true);
+                }}
+              >
+                Reload
+              </button>
+            </div>
+          )
         )}
         {shareMessage && (
           <div className="banner" role="status">

@@ -6,11 +6,11 @@
 export const REPO_URL = 'https://github.com/shubhs650/OCR_lab';
 export const HOME_URL = 'https://www.openengtools.com';
 
-/** GitHub rejects very long URLs; keep the whole link well under 8 KB. */
-const MAX_BODY = 6000;
+/** GitHub rejects very long URLs; keep the whole link, as encoded, under 8 KB. */
+export const MAX_URL = 7500;
 
 export function issueUrl(opts: { title?: string; error?: string; diagnostics?: string } = {}) {
-  const parts = [
+  const head = [
     '**What happened?**',
     '<!-- Describe what you did and what went wrong. Please do not attach confidential documents. -->',
     '',
@@ -19,20 +19,34 @@ export function issueUrl(opts: { title?: string; error?: string; diagnostics?: s
     '',
     '',
     `**App:** OCR Lab ${__APP_VERSION__} · ${navigator.userAgent}`,
-  ];
-  if (opts.error) parts.push('', '**Error shown:**', '```', opts.error.slice(0, 1500), '```');
-  let body = parts.join('\n');
-  if (opts.diagnostics) {
-    const room = MAX_BODY - body.length - 120;
-    const d =
-      opts.diagnostics.length > room
-        ? opts.diagnostics.slice(0, Math.max(0, room)) + '\n… (truncated)'
-        : opts.diagnostics;
-    body +=
-      '\n\n<details><summary>Diagnostics (no document content)</summary>\n\n```json\n' +
-      d +
-      '\n```\n</details>';
-  }
-  const q = new URLSearchParams({ title: opts.title ?? '', body });
-  return `${REPO_URL}/issues/new?${q.toString()}`;
+  ].join('\n');
+  const url = (error: string, diagnostics: string | null, cut: boolean) => {
+    let body = head;
+    if (error) body += '\n\n**Error shown:**\n```\n' + error + '\n```';
+    if (diagnostics !== null)
+      body +=
+        '\n\n<details><summary>Diagnostics (no document content)</summary>\n\n```json\n' +
+        diagnostics +
+        (cut ? '\n… (truncated)' : '') +
+        '\n```\n</details>';
+    const q = new URLSearchParams({ title: opts.title ?? '', body });
+    return `${REPO_URL}/issues/new?${q.toString()}`;
+  };
+  // The longest prefix of `s` (by characters) for which `make` stays within the limit;
+  // the limit counts the encoded URL, where most JSON punctuation takes 3 bytes.
+  const fit = (s: string, make: (prefix: string, cut: boolean) => string) => {
+    if (make(s, false).length <= MAX_URL) return s;
+    let lo = 0;
+    let hi = s.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (make(s.slice(0, mid), true).length <= MAX_URL) lo = mid;
+      else hi = mid - 1;
+    }
+    return s.slice(0, lo);
+  };
+  const error = fit((opts.error ?? '').slice(0, 1500), (e) => url(e, null, false));
+  if (!opts.diagnostics) return url(error, null, false);
+  const d = fit(opts.diagnostics, (p, cut) => url(error, p, cut));
+  return url(error, d, d.length < opts.diagnostics.length);
 }

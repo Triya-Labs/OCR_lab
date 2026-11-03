@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getViewer } from '../runtime/viewer';
 
 export type DocState =
   | { status: 'none' }
   | { status: 'opening' }
   | { status: 'open'; pageCount: number; sizes: [number, number][]; password: string | null }
-  | { status: 'error'; message: string };
+  /** `retry`: ask for the password again (the prompt was cancelled). */
+  | { status: 'error'; message: string; retry?: () => void };
 
 /** Opens the chosen PDF in the viewer worker (asks for a password when needed). */
 export function useDocument(file: File | null, engineReady: boolean): DocState {
   const [state, setState] = useState<DocState>({ status: 'none' });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
   useEffect(() => {
     if (!file) return setState({ status: 'none' });
     if (!engineReady) return;
@@ -38,6 +41,7 @@ export function useDocument(file: File | null, engineReady: boolean): DocState {
             password = p;
             continue;
           }
+          return setState({ status: 'error', message: 'this PDF needs its password', retry });
         }
         return setState({ status: 'error', message: r.message ?? 'cannot open the PDF' });
       }
@@ -45,6 +49,6 @@ export function useDocument(file: File | null, engineReady: boolean): DocState {
     return () => {
       alive = false;
     };
-  }, [file, engineReady]);
+  }, [file, engineReady, attempt, retry]);
   return state;
 }

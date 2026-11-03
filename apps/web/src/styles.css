@@ -1335,6 +1335,9 @@ pre.md {
   display: flex;
   justify-content: flex-end;
 }
+.panel:focus {
+  outline: none;
+}
 .panel {
   width: min(600px, 100vw);
   height: 100%;

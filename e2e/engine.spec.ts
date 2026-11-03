@@ -55,6 +55,20 @@ test('password-protected PDFs ask for the password', async ({ page }) => {
   expect(answers).toEqual([]);
 });
 
+test('a cancelled password prompt can be answered again', async ({ page }) => {
+  await controlledBySW(page);
+  await install(page);
+  const answers: (string | null)[] = [null, 'lab-password'];
+  page.on('dialog', (d) => {
+    const a = answers.shift();
+    void (a === null ? d.dismiss() : d.accept(a));
+  });
+  await openPdf(page, join(FIXTURES, 'encrypted.pdf'));
+  await page.getByRole('button', { name: 'Enter the password' }).click();
+  await expectPages(page, 1);
+  expect(answers).toEqual([]);
+});
+
 test('every Indra model of the basic set loads and runs offline', async ({ page, context }) => {
   test.setTimeout(180_000);
   await controlledBySW(page);

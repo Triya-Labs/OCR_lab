@@ -99,6 +99,11 @@ test('history is off by default; when on, a run can be shown again', async ({ pa
   ).toBeVisible();
   await markdownSource(page);
   await expect(page.getByTestId('result-md-0')).toHaveText(md!, { useInnerText: false });
+  // A saved conversion shown without its PDF can be closed.
+  await page.getByRole('button', { name: 'Close this conversion' }).click();
+  await expect(page.getByTestId('dropzone')).toBeVisible();
+  await openSettings(page);
+  await list.getByRole('button', { name: 'Show' }).click();
   // Opening that PDF draws the saved run on its page.
   await openPdf(page, join(FIXTURES, 'hybrid-image-text.pdf'));
   await expect(page.getByTestId('page-overlay')).toBeVisible({ timeout: 20_000 });

@@ -1,11 +1,13 @@
 // Stage S6 acceptance: the page-worker pool in the browser.
 import { WORKER_MB } from '../packages/engine-api/src/sizing';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { buildLongDoc, LONG_PAGES } from './long-doc';
 import {
   controlledBySW,
   convertButton,
   expectPages,
+  FIXTURES,
   goldenFinal,
   install,
   markdownSource,
@@ -74,6 +76,41 @@ test('cancel stops the run mid-way; the next run completes', async ({ page }) =>
   await run(page);
   await expect(status(page)).toHaveAttribute('data-status', 'done', { timeout: 240_000 });
   await expect(page.locator('[data-state="done"]')).toHaveCount(30);
+});
+
+test('removing the PDF mid-run returns to the landing page for good', async ({ page }) => {
+  test.setTimeout(300_000);
+  await ready(page);
+  await run(page);
+  await expect
+    .poll(async () => page.locator('[data-state="done"]').count(), { timeout: 120_000 })
+    .toBeGreaterThanOrEqual(1);
+  await page.getByRole('button', { name: 'Remove this PDF' }).click();
+  await expect(page.getByTestId('dropzone')).toBeVisible();
+  // The cancelled run's workers stop within the cancel grace (3 s); their final
+  // result must not bring the workspace back.
+  await page.waitForTimeout(5_000);
+  await expect(page.getByTestId('dropzone')).toBeVisible();
+  await expect(page.getByTestId('convert')).toHaveCount(0);
+});
+
+test('opening another PDF mid-run and converting it at once reads only the new PDF', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await ready(page);
+  await run(page);
+  await expect
+    .poll(async () => page.locator('[data-state="done"]').count(), { timeout: 120_000 })
+    .toBeGreaterThanOrEqual(1);
+  await openPdf(page, join(FIXTURES, 'hybrid-image-text.pdf'));
+  await expectPages(page, 1);
+  await run(page);
+  await expect(status(page)).toHaveAttribute('data-status', 'done', { timeout: 120_000 });
+  await expect(page.locator('[data-testid^="result-page-"]')).toHaveCount(1);
+  await page.waitForTimeout(4_000);
+  await expect(status(page)).toHaveAttribute('data-status', 'done');
+  await expect(page.locator('[data-testid^="result-page-"]')).toHaveCount(1);
 });
 
 test('memory stays bounded over 3 consecutive documents', async ({ page }) => {

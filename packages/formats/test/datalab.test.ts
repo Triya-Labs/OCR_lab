@@ -295,6 +295,29 @@ describe('HTML', () => {
       for (const b of pg.children!) if (b.html) expect(html).toContain(`data-block-id="${b.id}"`);
     expect(documentHtml(doc)).not.toContain('data-block-id');
   });
+
+  it('splices children literally: `$` in OCR text is not a replacement pattern', () => {
+    const leaf = (id: string, html: string) => ({
+      id,
+      block_type: 'ListItem',
+      html,
+      polygon: [] as never,
+      bbox: [],
+      children: null,
+      section_hierarchy: {},
+      images: null,
+    });
+    const items = ["<li>Revenue ($'000)</li>", '<li>a $& b $` c $$ d</li>'];
+    const group = {
+      ...leaf('/page/0/ListGroup/0', ''),
+      block_type: 'ListGroup',
+      html:
+        "<p><ul><content-ref src='/page/0/ListItem/1'></content-ref>" +
+        "<content-ref src='/page/0/ListItem/2'></content-ref></ul></p>",
+      children: [leaf('/page/0/ListItem/1', items[0]!), leaf('/page/0/ListItem/2', items[1]!)],
+    };
+    expect(assembleHtml(group)).toBe(`<p><ul>${items[0]}${items[1]}</ul></p>`);
+  });
 });
 
 describe('Picture blocks and right-to-left text', () => {
