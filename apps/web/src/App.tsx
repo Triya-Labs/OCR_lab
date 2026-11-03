@@ -9,6 +9,7 @@ import { useDocument } from './hooks/useDocument';
 import { useOcr } from './hooks/useOcr';
 import { useStarter } from './hooks/useStarter';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
+import { markUpdatingHere, useReplacedShell } from './hooks/useReplacedShell';
 import { devicePlan } from './runtime/ocr';
 import { DEFAULT_UI_OPTIONS, isPdf, PDF_ACCEPT, runScripts, type UiOptions } from './options';
 import { INDRA_MATH, installedScripts } from './scripts';
@@ -55,17 +56,39 @@ export function App() {
   useTheme(settings.theme);
   const sw = useRegisterSW({ immediate: true });
   const [needRefresh] = sw.needRefresh;
+  const replaced = useReplacedShell();
   const [file, setFile] = useState<File | null>(null);
   const [page, setPage] = useState(0);
   const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // The drop overlay ends however the drag ends: dropped here (also on the landing
+  // dropzone, which stops the drop's propagation), dropped or cancelled elsewhere,
+  // or the pointer gone without a dragleave (some browsers skip it on Esc or when
+  // leaving over an iframe). dragover repeats while a drag is over the page, so its
+  // silence also ends the overlay.
+  const dragTimer = useRef(0);
+  const endDrag = useCallback(() => {
+    clearTimeout(dragTimer.current);
+    setDragging(false);
+  }, []);
+  useEffect(() => {
+    const opts = { capture: true };
+    addEventListener('drop', endDrag, opts);
+    addEventListener('dragend', endDrag, opts);
+    return () => {
+      removeEventListener('drop', endDrag, opts);
+      removeEventListener('dragend', endDrag, opts);
+      clearTimeout(dragTimer.current);
+    };
+  }, [endDrag]);
   // Narrow screens show the page or the result.
   const [view, setView] = useState<'page' | 'result'>('page');
   // The block selected in the viewer or the output (page, block index).
   const [sel, setSel] = useState<{ page: number; block: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const onFile = useCallback((f: File) => {
+    setDragging(false);
     setFile(f);
     setPage(0);
     setSel(null);
@@ -184,13 +207,15 @@ export function App() {
           if (![...e.dataTransfer.types].includes('Files')) return;
           e.preventDefault();
           setDragging(true);
+          clearTimeout(dragTimer.current);
+          dragTimer.current = window.setTimeout(endDrag, 400);
         }}
         onDragLeave={(e) => {
-          if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false);
+          if (e.currentTarget === e.target || !e.relatedTarget) endDrag();
         }}
+        onDropCapture={endDrag}
         onDrop={(e) => {
           e.preventDefault();
-          setDragging(false);
           const f = [...e.dataTransfer.files].find(isPdf);
           if (f) onFile(f);
         }}
@@ -207,11 +232,25 @@ export function App() {
           }}
         />
         <Header offlineReady={offlineReady} onSettings={() => setSettingsOpen(true)} />
-        {needRefresh && (
-          <div className="banner" role="status">
-            A new version of OCR Lab is ready.
-            <button onClick={() => void sw.updateServiceWorker(true)}>Reload</button>
+        {replaced ? (
+          <div className="banner warn" role="alert" data-testid="replaced-shell">
+            OCR Lab was updated in another window. Reload this window to keep using it.
+            <button onClick={() => location.reload()}>Reload</button>
           </div>
+        ) : (
+          needRefresh && (
+            <div className="banner" role="status">
+              A new version of OCR Lab is ready.
+              <button
+                onClick={() => {
+                  markUpdatingHere();
+                  void sw.updateServiceWorker(true);
+                }}
+              >
+                Reload
+              </button>
+            </div>
+          )
         )}
         {shareMessage && (
           <div className="banner" role="status">

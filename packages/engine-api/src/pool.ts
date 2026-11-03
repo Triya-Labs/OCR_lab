@@ -2,7 +2,10 @@
 // shared by N workers, results streamed as they finish (out of order) with the
 // in-order frontier tracked, cancellation (cooperative first, then terminate a
 // worker that does not stop), recycling after N pages, and error isolation (a
-// failing page or a crashed worker gives an error page; the document goes on).
+// failing page or a crashed worker gives an error page; the document goes on;
+// a worker that cannot open the document drops out, and the run fails only when
+// none can). Runs are serialised: a run started while a cancelled one winds down
+// waits for it, so the two never share workers.
 // Workers are abstract here, so the scheduling is tested without browsers.
 
 import {
@@ -73,7 +76,8 @@ export class PagePool {
   private readonly slots: Slot[];
   private readonly recycleAfter: number;
   private readonly cancelGraceMs: number;
-  private running = false;
+  /** Settles when the last run started has fully stopped (every worker loop exited). */
+  private tail: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly factory: () => PageWorker,
@@ -94,13 +98,29 @@ export class PagePool {
     return this.slots.length;
   }
 
-  /** Process a document's pages; resolves when all are done or the run is cancelled. */
+  /**
+   * Process a document's pages; resolves when all are done or the run is cancelled.
+   * Waits first for an earlier run to stop (cancel it to make that quick).
+   */
   async run(
     doc: PoolDocument,
     hooks: RunHooks = {},
   ): Promise<DocumentResult & { order: number[] }> {
-    if (this.running) throw new Error('the pool is already running a document');
-    this.running = true;
+    const prev = this.tail;
+    let release!: () => void;
+    this.tail = new Promise<void>((r) => (release = r));
+    try {
+      await prev;
+      return await this.runNow(doc, hooks);
+    } finally {
+      release();
+    }
+  }
+
+  private async runNow(
+    doc: PoolDocument,
+    hooks: RunHooks,
+  ): Promise<DocumentResult & { order: number[] }> {
     const t0 = Date.now();
     const order = doc.pages ?? Array.from({ length: doc.pageCount }, (_, i) => i);
     const result: DocumentResult & { order: number[] } = {
@@ -121,6 +141,9 @@ export class PagePool {
       for (const f of onAbort.splice(0)) f();
     };
     signal?.addEventListener('abort', abortListener);
+    // Workers that could open the document, and the first error that stopped one.
+    const opened = new Set<Slot>();
+    let slotError: unknown = null;
 
     const record = (r: PageResult) => {
       if (result.pages[r.index]) return;
@@ -146,12 +169,14 @@ export class PagePool {
             await w.open(doc.bytes.slice(), doc.password ?? null, doc.options);
             slot.doc = doc;
           } catch (e) {
-            // A worker that cannot open the document cannot process its pages.
+            // A worker that cannot open the document cannot process its pages; the
+            // others go on with them (the run fails below if none could open it).
             this.retire(slot);
-            if (aborted) return;
-            throw e;
+            slotError ??= e;
+            return;
           }
         }
+        opened.add(slot);
         if (aborted) return;
         // Another worker may have taken the last pages while this one was opening.
         if (!queue.length) return;
@@ -175,10 +200,27 @@ export class PagePool {
 
     try {
       if (aborted) result.cancelled = true;
-      else await Promise.all(this.slots.slice(0, Math.max(1, order.length)).map(loop));
+      else
+        await Promise.all(
+          this.slots.slice(0, Math.max(1, order.length)).map(async (slot) => {
+            // Anything else that stops a worker loop (a worker that cannot even be
+            // created) stops that worker only; the run waits for every loop.
+            try {
+              await loop(slot);
+            } catch (e) {
+              this.retire(slot);
+              slotError ??= e;
+            }
+          }),
+        );
     } finally {
       signal?.removeEventListener('abort', abortListener);
-      this.running = false;
+    }
+    if (!aborted && queue.length) {
+      // No worker could open the document: the run fails. Otherwise the workers
+      // that could have stopped: their pages left are error pages.
+      if (!opened.size) throw slotError ?? new Error('no page worker could open the document');
+      for (const i of queue.splice(0)) record(errorPage(i, slotError));
     }
     result.cancelled = aborted && result.done < order.length;
     result.ms = Date.now() - t0;

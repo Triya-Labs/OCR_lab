@@ -105,7 +105,13 @@ export function DocumentPane({
         <p className={error ? 'error' : 'muted'}>
           {formatBytes(file.size)} · stays on this device. {status}
         </p>
-        {error && <ReportLink error={error} />}
+        {doc.status === 'error' && doc.retry ? (
+          <button className="primary" onClick={doc.retry}>
+            Enter the password
+          </button>
+        ) : (
+          error && <ReportLink error={error} />
+        )}
       </div>
     );
   }

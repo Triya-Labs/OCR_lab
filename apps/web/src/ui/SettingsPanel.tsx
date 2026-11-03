@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { EngineId } from '@ocr-lab/engine-api';
 import { PACKS, packBytes, type Pack } from '@ocr-lab/packs';
 import type { PacksState } from '../hooks/usePacks';
@@ -187,6 +187,39 @@ export function SettingsPanel({
     }
   };
 
+  // A modal dialog: focus moves in (and back where it was on close), Tab stays
+  // inside, Escape closes it.
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => before?.focus?.();
+  }, []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key !== 'Tab' || !panel.current) return;
+    const items = [
+      ...panel.current.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === panel.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div
       className="overlay"
@@ -194,8 +227,9 @@ export function SettingsPanel({
       aria-modal="true"
       aria-label="Settings"
       onClick={onClose}
+      onKeyDown={onKeyDown}
     >
-      <div className="panel" onClick={(e) => e.stopPropagation()}>
+      <div className="panel" ref={panel} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>Settings</h2>
           <button className="icon-button" onClick={onClose} aria-label="Close">

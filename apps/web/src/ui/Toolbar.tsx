@@ -316,7 +316,17 @@ export function Toolbar(p: Props) {
             </button>
           </>
         ) : (
-          <span className="muted">Saved conversion</span>
+          <>
+            <span className="muted">Saved conversion</span>
+            <button
+              className="icon-button"
+              aria-label="Close this conversion"
+              title="Close this conversion"
+              onClick={p.onClose}
+            >
+              <XIcon size={16} />
+            </button>
+          </>
         )}
       </div>
       <button className="icon-text" onClick={p.onOpen} title="Open another PDF">

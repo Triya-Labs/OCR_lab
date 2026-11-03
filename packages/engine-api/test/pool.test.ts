@@ -32,6 +32,8 @@ interface FakeOpts {
   stubborn?: boolean;
   /** ms to open the document, per worker (in creation order) */
   openMs?: (worker: number) => number;
+  /** these workers (in creation order) fail to open the document */
+  openFails?: (worker: number) => boolean;
 }
 
 /** A fake page worker: async pages with per-page delays, cooperative cancel, crashes. */
@@ -46,6 +48,7 @@ function fakeFactory(o: FakeOpts = {}) {
         log.opened++;
         const ms = o.openMs?.(id) ?? 0;
         if (ms) await new Promise((r) => setTimeout(r, ms));
+        if (o.openFails?.(id)) throw new Error(`worker ${id} cannot open`);
       },
       process(i, onProgress) {
         if (dead) return Promise.reject(new Error('worker is dead'));
@@ -204,6 +207,71 @@ describe('PagePool, slow opens', () => {
     const r = await pool.run({ ...doc(5), pages: [3] });
     expect(r.done).toBe(1);
     expect(log.created).toBe(1);
+  });
+});
+
+describe('PagePool, overlapping runs and failed opens', () => {
+  it('a run started while a cancelled one winds down waits for it, without an error', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const { factory } = fakeFactory({ delay: () => 20 });
+    const counting = (): PageWorker => {
+      const w = factory();
+      return {
+        ...w,
+        async process(i, onProgress) {
+          active++;
+          maxActive = Math.max(maxActive, active);
+          try {
+            return await w.process(i, onProgress);
+          } finally {
+            active--;
+          }
+        },
+      };
+    };
+    const pool = new PagePool(counting, { size: 2, cancelGraceMs: 500 });
+    const ac = new AbortController();
+    const first = pool.run(doc(10), { signal: ac.signal, onPage: () => ac.abort() });
+    const second = pool.run(doc(4));
+    const [r1, r2] = await Promise.all([first, second]);
+    expect(r1.cancelled).toBe(true);
+    expect(r2.done).toBe(4);
+    expect(maxActive).toBeLessThanOrEqual(2);
+  });
+
+  it('a worker that cannot open the document drops out; the others read every page', async () => {
+    const { factory, log } = fakeFactory({ openFails: (w) => w === 1, delay: () => 5 });
+    const pool = new PagePool(factory, { size: 3 });
+    const r = await pool.run(doc(9));
+    expect(r.done).toBe(9);
+    expect(r.pages.every((p) => p && p.source !== 'error')).toBe(true);
+    expect(log.terminated).toBe(1);
+    // and the pool is usable again
+    expect((await pool.run(doc(2))).done).toBe(2);
+  });
+
+  it('the run fails only when no worker can open the document, after every loop exits', async () => {
+    const { factory } = fakeFactory({ openFails: () => true, openMs: (w) => w * 20 });
+    const pool = new PagePool(factory, { size: 3 });
+    await expect(pool.run(doc(6))).rejects.toThrow('cannot open');
+    // nothing was left running: a new run starts at once
+    const ok = new PagePool(fakeFactory().factory, { size: 1 });
+    expect((await ok.run(doc(1))).done).toBe(1);
+  });
+
+  it('pages left when every opened worker stopped become error pages', async () => {
+    let n = 0;
+    const { factory } = fakeFactory({ crash: new Set([0]), delay: () => 5 });
+    // the first worker opens, crashes on page 0; its replacement cannot be created
+    const flaky = (): PageWorker => {
+      if (n++ > 0) throw new Error('cannot create a worker');
+      return factory();
+    };
+    const pool = new PagePool(flaky, { size: 1 });
+    const r = await pool.run(doc(3));
+    expect(r.done).toBe(3);
+    expect(r.pages.map((p) => p!.source)).toEqual(['error', 'error', 'error']);
   });
 });
 

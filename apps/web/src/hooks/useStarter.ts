@@ -28,14 +28,30 @@ export function useStarter(packs: PacksState, set: readonly Pack[], want: boolea
   const running = useRef(false);
   const ids = missing.map((p) => p.id).join(',');
   const error = missing.map((p) => packs.errors[p.id]).find(Boolean) ?? null;
+  // The set can change while a download runs (the engine was switched): the loop
+  // reads the latest missing packs before each one, so it moves on to the new set
+  // after the pack in flight instead of finishing the old one.
+  const latest = useRef({ missing, packs });
+  latest.current = { missing, packs };
 
   const install = async () => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setFailed(false);
+    const tried = new Set<string>();
     try {
-      for (const p of missing) if (!(await packs.install(p))) break;
+      for (;;) {
+        const { missing: now, packs: ps } = latest.current;
+        const next = now.find((p) => !tried.has(p.id));
+        if (!next) break;
+        tried.add(next.id);
+        if (!(await ps.install(next))) {
+          // Set with busy, in the same render, so the effect below does not retry.
+          setFailed(true);
+          break;
+        }
+      }
     } finally {
       running.current = false;
       setBusy(false);
@@ -48,8 +64,9 @@ export function useStarter(packs: PacksState, set: readonly Pack[], want: boolea
 
   useEffect(() => {
     // `install` reads this render's packs; `ids` is what changes.
+    // `busy` too: a set that changed during a download starts when it ends.
     if (want && packs.loaded && ids && !running.current && !failed) void install();
-  }, [want, packs.loaded, ids, failed]);
+  }, [want, packs.loaded, ids, failed, busy]);
 
   const total = missing.reduce((s, p) => s + packBytes(p), 0);
   const loaded = missing.reduce(
