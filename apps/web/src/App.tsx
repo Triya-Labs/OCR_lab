@@ -60,12 +60,33 @@ export function App() {
   const [options, setOptions] = useState<UiOptions>(DEFAULT_UI_OPTIONS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // The drop overlay ends however the drag ends: dropped here (also on the landing
+  // dropzone, which stops the drop's propagation), dropped or cancelled elsewhere,
+  // or the pointer gone without a dragleave (some browsers skip it on Esc or when
+  // leaving over an iframe). dragover repeats while a drag is over the page, so its
+  // silence also ends the overlay.
+  const dragTimer = useRef(0);
+  const endDrag = useCallback(() => {
+    clearTimeout(dragTimer.current);
+    setDragging(false);
+  }, []);
+  useEffect(() => {
+    const opts = { capture: true };
+    addEventListener('drop', endDrag, opts);
+    addEventListener('dragend', endDrag, opts);
+    return () => {
+      removeEventListener('drop', endDrag, opts);
+      removeEventListener('dragend', endDrag, opts);
+      clearTimeout(dragTimer.current);
+    };
+  }, [endDrag]);
   // Narrow screens show the page or the result.
   const [view, setView] = useState<'page' | 'result'>('page');
   // The block selected in the viewer or the output (page, block index).
   const [sel, setSel] = useState<{ page: number; block: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const onFile = useCallback((f: File) => {
+    setDragging(false);
     setFile(f);
     setPage(0);
     setSel(null);
@@ -184,13 +205,15 @@ export function App() {
           if (![...e.dataTransfer.types].includes('Files')) return;
           e.preventDefault();
           setDragging(true);
+          clearTimeout(dragTimer.current);
+          dragTimer.current = window.setTimeout(endDrag, 400);
         }}
         onDragLeave={(e) => {
-          if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false);
+          if (e.currentTarget === e.target || !e.relatedTarget) endDrag();
         }}
+        onDropCapture={endDrag}
         onDrop={(e) => {
           e.preventDefault();
-          setDragging(false);
           const f = [...e.dataTransfer.files].find(isPdf);
           if (f) onFile(f);
         }}

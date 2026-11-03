@@ -76,6 +76,33 @@ test('accepts a PDF by drag and drop without uploading it', async ({ page }) => 
   expect(uploads).toEqual([]);
 });
 
+test('the drop overlay goes away after a PDF is dropped on the dropzone', async ({ page }) => {
+  await page.goto('/');
+  const dt = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(['%PDF-1.7 test'], 'paper.pdf', { type: 'application/pdf' }));
+    return d;
+  });
+  await page.dispatchEvent('[data-testid="dropzone"]', 'dragover', { dataTransfer: dt });
+  await expect(page.locator('.drop-overlay')).toBeVisible();
+  // The dropzone handles the drop and stops its propagation.
+  await page.dispatchEvent('[data-testid="dropzone"]', 'drop', { dataTransfer: dt });
+  await expect(page.getByText('paper.pdf', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.drop-overlay')).toHaveCount(0);
+});
+
+test('the drop overlay goes away when a drag stops without a dragleave', async ({ page }) => {
+  await page.goto('/');
+  const dt = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(['%PDF-1.7 test'], 'paper.pdf', { type: 'application/pdf' }));
+    return d;
+  });
+  await page.dispatchEvent('main', 'dragover', { dataTransfer: dt });
+  await expect(page.locator('.drop-overlay')).toBeVisible();
+  await expect(page.locator('.drop-overlay')).toHaveCount(0, { timeout: 2000 });
+});
+
 test('installs the core pack from R2, verifies it, and serves it offline', async ({
   page,
   context,
