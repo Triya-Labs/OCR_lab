@@ -82,8 +82,13 @@ export function useOcr() {
         planSource: plan.source,
         startedAt: performance.now(),
       };
+      // Only the run that still owns the state may publish: a run replaced by a new
+      // one, by reset() (the PDF was closed or another opened) or by show() (a
+      // history record) is dropped, also its final result, which arrives when its
+      // workers have stopped (up to the cancel grace period later).
+      const owns = () => abort.current === ac;
       const publish = (status: 'running' | 'done' | 'cancelled' | 'error', message?: string) => {
-        if (abort.current === ac || status !== 'running')
+        if (owns())
           setState({
             status,
             run: { ...current, pages: current.pages.slice() },
@@ -113,6 +118,7 @@ export function useOcr() {
             },
           },
         );
+        if (!owns()) return;
         current = result;
         stages = {};
         const status = result.cancelled ? 'cancelled' : 'done';
